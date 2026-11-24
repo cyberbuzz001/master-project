@@ -450,6 +450,33 @@ router.post('/auth/register', authLimiter, validateBody(RegisterSchema), async (
     const token = jwt.sign(newUser, getJwtSecret(), { expiresIn: '24h' });
     const refreshToken = jwt.sign(newUser, getRefreshSecret(), { expiresIn: '30d' });
 
+    // Track Affiliate / Creator Referral Link
+    if (req.body.referralCode) {
+      try {
+        const refCode = String(req.body.referralCode).trim().toUpperCase();
+        const refCodeRow = await queryOne<any>(
+          `SELECT id, user_id FROM warroom.referral_codes WHERE UPPER(code) = $1`,
+          [refCode]
+        );
+        if (refCodeRow && refCodeRow.user_id !== result.user.id) {
+          await execute(
+            `UPDATE warroom.referral_codes SET total_signups = total_signups + 1 WHERE id = $1`,
+            [refCodeRow.id]
+          );
+          await execute(
+            `INSERT INTO warroom.referral_rewards 
+             (referral_code_id, referrer_user_id, referee_user_id, status, qualification_idempotency_key)
+             VALUES ($1, $2, $3, 'PENDING', $4)
+             ON CONFLICT (qualification_idempotency_key) DO NOTHING`,
+            [refCodeRow.id, refCodeRow.user_id, result.user.id, `reg_${result.user.id}_${refCodeRow.id}`]
+          );
+          console.log(`[Register] 🤝 Linked user ${result.user.id} to referral code ${refCode} (referrer: ${refCodeRow.user_id})`);
+        }
+      } catch (refErr: any) {
+        console.warn('[Register] Referral tracking notice:', refErr.message);
+      }
+    }
+
     // Super Admin Alert: New Client Registered
     try {
       EmailService.getInstance().sendSuperAdminAlert({
@@ -2519,12 +2546,13 @@ router.post('/funds/request', authenticateToken, async (req: AuthenticatedReques
 
     if (requestType === 'WITHDRAWAL') {
       const wallet = await VirtualWalletLedger.getWallet(req.user!.userId);
-      if (!wallet || wallet.buyingPower < reqAmount) {
+      const withdrawable = wallet?.withdrawableBalance ?? 0;
+      if (!wallet || withdrawable < reqAmount || withdrawable <= 0) {
         res.status(400).json({
           success: false,
           error: {
             code: 'INSUFFICIENT_FUNDS',
-            message: `Insufficient available funds for withdrawal. Available: ₹${wallet?.buyingPower.toFixed(2) || '0.00'}`
+            message: `Insufficient withdrawable funds (accounting for open positions and floating losses). Maximum withdrawable: ₹${Math.max(0, withdrawable).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
           }
         });
         return;
@@ -2626,12 +2654,13 @@ router.post('/funds/instant', authenticateToken, async (req: AuthenticatedReques
 
     if (requestType === 'WITHDRAWAL') {
       const wallet = await VirtualWalletLedger.getWallet(req.user!.userId);
-      if (!wallet || wallet.buyingPower < reqAmount) {
+      const withdrawable = wallet?.withdrawableBalance ?? 0;
+      if (!wallet || withdrawable < reqAmount || withdrawable <= 0) {
         res.status(400).json({
           success: false,
           error: {
             code: 'INSUFFICIENT_FUNDS',
-            message: `Insufficient available funds for withdrawal. Available: ₹${wallet?.buyingPower.toFixed(2) || '0.00'}`
+            message: `Insufficient withdrawable funds (accounting for open positions and floating losses). Maximum withdrawable: ₹${Math.max(0, withdrawable).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
           }
         });
         return;

@@ -589,7 +589,7 @@ router.get('/customers/:id', authenticateToken, checkPermission('ADMIN_BROAD_VIE
                 bank_name, bank_account_number, bank_account_name, bank_ifsc, onboarding_completed, risk_restriction,
                 COALESCE(login_enabled, true) as login_enabled,
                 COALESCE(email_notifications_enabled, true) as email_notifications_enabled
-         FROM users WHERE id = $1`, 
+         FROM users WHERE id = $1`,
         [customerId]
       ),
       queryOne<any>('SELECT * FROM virtual_wallets WHERE user_id = $1', [customerId]),
@@ -627,8 +627,8 @@ router.get('/customers/:id', authenticateToken, checkPermission('ADMIN_BROAD_VIE
     const enrichedPositions = (positions || []).map((p: any) => {
       const netQty = parseInt(p.net_qty || '0', 10);
       const avgPx = parseFloat(p.average_price || '0');
-      const cachedTick = marketEngine.getCachedTick(p.symbol) || 
-                         (p.instrument_token ? marketEngine.getCachedTick(p.instrument_token) : undefined);
+      const cachedTick = marketEngine.getCachedTick(p.symbol) ||
+        (p.instrument_token ? marketEngine.getCachedTick(p.instrument_token) : undefined);
       const liveLtp = cachedTick?.ltp ?? parseFloat(p.ltp || p.average_price || '0');
       const unrealized = netQty !== 0 ? (liveLtp - avgPx) * netQty : parseFloat(p.unrealized_pnl || '0');
       return {
@@ -641,8 +641,8 @@ router.get('/customers/:id', authenticateToken, checkPermission('ADMIN_BROAD_VIE
     const enrichedHoldings = (holdings || []).map((h: any) => {
       const qty = parseInt(h.quantity || '0', 10);
       const avgPx = parseFloat(h.average_price || '0');
-      const cachedTick = marketEngine.getCachedTick(h.symbol) || 
-                         (h.instrument_token ? marketEngine.getCachedTick(h.instrument_token) : undefined);
+      const cachedTick = marketEngine.getCachedTick(h.symbol) ||
+        (h.instrument_token ? marketEngine.getCachedTick(h.instrument_token) : undefined);
       const liveLtp = cachedTick?.ltp ?? parseFloat(h.ltp || h.average_price || '0');
       const pnl = qty > 0 ? (liveLtp - avgPx) * qty : 0;
       return {
@@ -654,30 +654,30 @@ router.get('/customers/:id', authenticateToken, checkPermission('ADMIN_BROAD_VIE
 
     const synthesizedKycRecords = (kycApplications && kycApplications.length > 0)
       ? kycApplications.map((ka: any) => ({
-          id: ka.id,
-          customer_id: ka.user_id,
-          kyc_status: ka.status,
-          verification_status: ka.status === 'APPROVED' ? 'VERIFIED' : (ka.status === 'REJECTED' ? 'REJECTED' : 'PENDING'),
-          pan_number: ka.pan_number,
-          aadhaar_number: ka.aadhaar_number,
-          bank_account_no: ka.bank_account_number,
-          bank_name: ka.bank_name,
-          bank_account_name: ka.bank_account_name,
-          ifsc_code: ka.bank_ifsc,
-          verification_method: ka.verification_method,
-          didit_session_id: ka.didit_session_id,
-          didit_session_url: ka.didit_session_url,
-          didit_session_status: ka.didit_session_status,
-          didit_decision_data: ka.didit_decision_data,
-          documents: ka.documents || [],
-          notes: ka.rejection_reason,
-          created_at: ka.created_at,
-          updated_at: ka.updated_at
-        }))
+        id: ka.id,
+        customer_id: ka.user_id,
+        kyc_status: ka.status,
+        verification_status: ka.status === 'APPROVED' ? 'VERIFIED' : (ka.status === 'REJECTED' ? 'REJECTED' : 'PENDING'),
+        pan_number: ka.pan_number,
+        aadhaar_number: ka.aadhaar_number,
+        bank_account_no: ka.bank_account_number,
+        bank_name: ka.bank_name,
+        bank_account_name: ka.bank_account_name,
+        ifsc_code: ka.bank_ifsc,
+        verification_method: ka.verification_method,
+        didit_session_id: ka.didit_session_id,
+        didit_session_url: ka.didit_session_url,
+        didit_session_status: ka.didit_session_status,
+        didit_decision_data: ka.didit_decision_data,
+        documents: ka.documents || [],
+        notes: ka.rejection_reason,
+        created_at: ka.created_at,
+        updated_at: ka.updated_at
+      }))
       : (kycRecords || []).map((kr: any) => ({
-          ...kr,
-          documents: []
-        }));
+        ...kr,
+        documents: []
+      }));
 
     res.json({
       success: true,
@@ -1461,9 +1461,9 @@ router.post('/funds/requests/:id/approve', authenticateToken, checkPermission('W
             'led_' + generateUUID(), generateUUID(), userId,
             amount, currentCash, newCash,
             request.request_id, actorId,
-            JSON.stringify({ 
-              reason: isPartial ? `Partially Approved Deposit ${request.request_id} (₹${amount} of ₹${originalRequestedAmount})` : `Approved Deposit ${request.request_id}`, 
-              paymentMethod: request.payment_method, 
+            JSON.stringify({
+              reason: isPartial ? `Partially Approved Deposit ${request.request_id} (₹${amount} of ₹${originalRequestedAmount})` : `Approved Deposit ${request.request_id}`,
+              paymentMethod: request.payment_method,
               referenceNote: request.reference_note,
               adminNote: adminNote || undefined,
               approvedBy: actorId
@@ -1473,7 +1473,7 @@ router.post('/funds/requests/:id/approve', authenticateToken, checkPermission('W
       } else if (request.request_type === 'WITHDRAWAL') {
         // RBAC Multi-level approval check based on matrix limits
         let canApprove = false;
-        
+
         if (actorRole === 'SUPER_ADMIN') {
           canApprove = true; // Unlimited
         } else if (actorRole === 'ADMIN' || actorRole === 'FINANCE_MANAGER') {
@@ -1498,11 +1498,12 @@ router.post('/funds/requests/:id/approve', authenticateToken, checkPermission('W
         );
         if (wRes.rows.length === 0) throw new Error('NOT_FOUND:User wallet not found');
         const currentCash = parseFloat(wRes.rows[0].cash_balance);
-        const usedMargin = parseFloat(wRes.rows[0].used_margin);
-        const buyingPower = Math.max(0, currentCash - usedMargin);
 
-        if (buyingPower < amount) {
-          throw new Error(`INSUFFICIENT_FUNDS:Insufficient buying power. Required: ₹${amount.toFixed(2)}, Available: ₹${buyingPower.toFixed(2)}`);
+        const { VirtualWalletLedger } = require('../trading/VirtualWalletLedger');
+        const withdrawable = await VirtualWalletLedger.calculateWithdrawableBalance(userId);
+
+        if (withdrawable < amount || withdrawable <= 0) {
+          throw new Error(`INSUFFICIENT_FUNDS:Insufficient withdrawable balance (accounting for floating losses and margin). Required: ₹${amount.toFixed(2)}, Available: ₹${Math.max(0, withdrawable).toFixed(2)}`);
         }
 
         const newCash = currentCash - amount;
@@ -1524,19 +1525,19 @@ router.post('/funds/requests/:id/approve', authenticateToken, checkPermission('W
             'led_' + generateUUID(), generateUUID(), userId,
             amount, currentCash, newCash,
             request.request_id, actorId,
-            JSON.stringify({ 
-              reason: isPartial ? `Partially Approved Withdrawal ${request.request_id} (₹${amount} of ₹${originalRequestedAmount})` : `Approved Withdrawal Payout ${request.request_id}`, 
-              paymentMethod: request.payment_method, 
+            JSON.stringify({
+              reason: isPartial ? `Partially Approved Withdrawal ${request.request_id} (₹${amount} of ₹${originalRequestedAmount})` : `Approved Withdrawal Payout ${request.request_id}`,
+              paymentMethod: request.payment_method,
               referenceNote: request.reference_note,
               adminNote: adminNote || undefined,
-              approvedBy: actorId 
+              approvedBy: actorId
             })
           ]
         );
       }
 
       const finalStatus = isPartial ? 'PARTIALLY_APPROVED' : 'APPROVED';
-      const updatedNote = isPartial 
+      const updatedNote = isPartial
         ? `${request.reference_note ? request.reference_note + ' | ' : ''}Partially approved ₹${amount.toLocaleString('en-IN')} of ₹${originalRequestedAmount.toLocaleString('en-IN')}${adminNote ? ` (${adminNote})` : ''}`
         : (adminNote ? `${request.reference_note ? request.reference_note + ' | ' : ''}${adminNote}` : request.reference_note);
 
@@ -1546,11 +1547,11 @@ router.post('/funds/requests/:id/approve', authenticateToken, checkPermission('W
         [finalStatus, amount, updatedNote, actorId, request.id]
       );
 
-      return { 
-        escalated: false, 
+      return {
+        escalated: false,
         isPartial,
         approvedAmount: amount,
-        message: isPartial 
+        message: isPartial
           ? `Fund request ${request.request_id} PARTIALLY APPROVED for ₹${amount.toLocaleString('en-IN')} (Requested: ₹${originalRequestedAmount.toLocaleString('en-IN')}).`
           : `Fund request ${request.request_id} APPROVED for ₹${amount.toLocaleString('en-IN')} and wallet updated.`
       };
@@ -1580,7 +1581,7 @@ router.post('/funds/requests/:id/approve', authenticateToken, checkPermission('W
                   referenceId: freshReq.request_id || freshReq.reference_note || reqId,
                 });
               }
-            } catch (_) {}
+            } catch (_) { }
           });
         }
       }
@@ -1670,7 +1671,7 @@ router.get('/funds/payment-settings', authenticateToken, checkPermission('PAYMEN
         if (Array.isArray(parsed) && parsed.length > 0) {
           quickPayLinks = parsed;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     res.json({
@@ -2000,16 +2001,16 @@ router.post('/kyc/review', authenticateToken, checkPermission('KYC_REJECT'), asy
     await logAuditAction(req.user!.userId, req.user!.role, `KYC_${action}`, 'KYC_APPLICATION', applicationId, null, { action, rejectionReason, rejectionCategory }, getClientIp(req));
     res.json({ success: true, message: `KYC Application ${applicationId} has been ${newStatus}.` });
 
-// Admin Client Search for KYC modal
-router.get('/kyc/clients-search', authenticateToken, checkPermission('ADMIN_BROAD_VIEW'), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const q = (req.query.q as string || '').trim().toLowerCase();
-    if (!q) {
-      res.json({ success: true, clients: [] });
-      return;
-    }
-    const clients = await query<any>(
-      `SELECT u.id, u.client_id, u.username, u.email, u.full_name, u.phone_number, u.is_kyc_completed,
+    // Admin Client Search for KYC modal
+    router.get('/kyc/clients-search', authenticateToken, checkPermission('ADMIN_BROAD_VIEW'), async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const q = (req.query.q as string || '').trim().toLowerCase();
+        if (!q) {
+          res.json({ success: true, clients: [] });
+          return;
+        }
+        const clients = await query<any>(
+          `SELECT u.id, u.client_id, u.username, u.email, u.full_name, u.phone_number, u.is_kyc_completed,
               k.id AS kyc_application_id, k.status AS kyc_status, k.pan_number, k.aadhaar_number,
               k.bank_account_name, k.bank_account_number, k.bank_ifsc, k.bank_name
        FROM users u
@@ -2023,179 +2024,179 @@ router.get('/kyc/clients-search', authenticateToken, checkPermission('ADMIN_BROA
        )
        ORDER BY u.created_at DESC
        LIMIT 20`,
-      [`%${q}%`]
-    );
-    res.json({ success: true, clients });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
+          [`%${q}%`]
+        );
+        res.json({ success: true, clients });
+      } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+      }
+    });
 
-// Admin Upload KYC Document & Create/Update Application
-router.post('/kyc/admin-upload', authenticateToken, checkPermission('KYC_REJECT'), kycUpload.single('file'), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const {
-      userId,
-      applicationId,
-      documentType,
-      panNumber,
-      aadhaarNumber,
-      bankAccountName,
-      bankAccountNumber,
-      bankIfsc,
-      bankName,
-      status
-    } = req.body;
+    // Admin Upload KYC Document & Create/Update Application
+    router.post('/kyc/admin-upload', authenticateToken, checkPermission('KYC_REJECT'), kycUpload.single('file'), async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const {
+          userId,
+          applicationId,
+          documentType,
+          panNumber,
+          aadhaarNumber,
+          bankAccountName,
+          bankAccountNumber,
+          bankIfsc,
+          bankName,
+          status
+        } = req.body;
 
-    let targetUserId = userId;
-    let targetAppId = applicationId;
+        let targetUserId = userId;
+        let targetAppId = applicationId;
 
-    if (!targetUserId && !targetAppId) {
-      res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: 'Client userId or applicationId is required' } });
-      return;
-    }
+        if (!targetUserId && !targetAppId) {
+          res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: 'Client userId or applicationId is required' } });
+          return;
+        }
 
-    if (!targetUserId && targetAppId) {
-      const existingApp = await queryOne<{ user_id: string }>('SELECT user_id FROM kyc_applications WHERE id = $1', [targetAppId]);
-      if (existingApp) targetUserId = existingApp.user_id;
-    }
+        if (!targetUserId && targetAppId) {
+          const existingApp = await queryOne<{ user_id: string }>('SELECT user_id FROM kyc_applications WHERE id = $1', [targetAppId]);
+          if (existingApp) targetUserId = existingApp.user_id;
+        }
 
-    if (!targetUserId) {
-      res.status(404).json({ success: false, error: { code: 'USER_NOT_FOUND', message: 'Target client user not found' } });
-      return;
-    }
+        if (!targetUserId) {
+          res.status(404).json({ success: false, error: { code: 'USER_NOT_FOUND', message: 'Target client user not found' } });
+          return;
+        }
 
-    let app = await queryOne<any>('SELECT * FROM kyc_applications WHERE user_id = $1', [targetUserId]);
-    if (!app) {
-      const newAppId = 'kyc_' + generateUUID();
-      await execute(
-        `INSERT INTO kyc_applications (
+        let app = await queryOne<any>('SELECT * FROM kyc_applications WHERE user_id = $1', [targetUserId]);
+        if (!app) {
+          const newAppId = 'kyc_' + generateUUID();
+          await execute(
+            `INSERT INTO kyc_applications (
           id, user_id, pan_number, aadhaar_number, bank_account_name,
           bank_account_number, bank_ifsc, bank_name, status, submitted_at,
           reviewed_at, reviewed_by, verification_method, created_at, updated_at
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW(), $10, 'ADMIN_MANUAL', NOW(), NOW())`,
-        [
-          newAppId, targetUserId, panNumber || null, aadhaarNumber || null,
-          bankAccountName || null, bankAccountNumber || null, bankIfsc || null,
-          bankName || null, status || 'UNDER_REVIEW', req.user!.userId
-        ]
-      );
-      app = await queryOne<any>('SELECT * FROM kyc_applications WHERE id = $1', [newAppId]);
-      targetAppId = newAppId;
-    } else {
-      targetAppId = app.id;
-      const updates = [];
-      const values = [];
-      let idx = 1;
+            [
+              newAppId, targetUserId, panNumber || null, aadhaarNumber || null,
+              bankAccountName || null, bankAccountNumber || null, bankIfsc || null,
+              bankName || null, status || 'UNDER_REVIEW', req.user!.userId
+            ]
+          );
+          app = await queryOne<any>('SELECT * FROM kyc_applications WHERE id = $1', [newAppId]);
+          targetAppId = newAppId;
+        } else {
+          targetAppId = app.id;
+          const updates = [];
+          const values = [];
+          let idx = 1;
 
-      if (panNumber !== undefined && panNumber !== '') { updates.push(`pan_number = $${idx++}`); values.push(panNumber); }
-      if (aadhaarNumber !== undefined && aadhaarNumber !== '') { updates.push(`aadhaar_number = $${idx++}`); values.push(aadhaarNumber); }
-      if (bankAccountName !== undefined && bankAccountName !== '') { updates.push(`bank_account_name = $${idx++}`); values.push(bankAccountName); }
-      if (bankAccountNumber !== undefined && bankAccountNumber !== '') { updates.push(`bank_account_number = $${idx++}`); values.push(bankAccountNumber); }
-      if (bankIfsc !== undefined && bankIfsc !== '') { updates.push(`bank_ifsc = $${idx++}`); values.push(bankIfsc); }
-      if (bankName !== undefined && bankName !== '') { updates.push(`bank_name = $${idx++}`); values.push(bankName); }
-      if (status) { updates.push(`status = $${idx++}`); values.push(status); }
+          if (panNumber !== undefined && panNumber !== '') { updates.push(`pan_number = $${idx++}`); values.push(panNumber); }
+          if (aadhaarNumber !== undefined && aadhaarNumber !== '') { updates.push(`aadhaar_number = $${idx++}`); values.push(aadhaarNumber); }
+          if (bankAccountName !== undefined && bankAccountName !== '') { updates.push(`bank_account_name = $${idx++}`); values.push(bankAccountName); }
+          if (bankAccountNumber !== undefined && bankAccountNumber !== '') { updates.push(`bank_account_number = $${idx++}`); values.push(bankAccountNumber); }
+          if (bankIfsc !== undefined && bankIfsc !== '') { updates.push(`bank_ifsc = $${idx++}`); values.push(bankIfsc); }
+          if (bankName !== undefined && bankName !== '') { updates.push(`bank_name = $${idx++}`); values.push(bankName); }
+          if (status) { updates.push(`status = $${idx++}`); values.push(status); }
 
-      if (updates.length > 0) {
-        updates.push(`updated_at = NOW()`);
-        updates.push(`reviewed_at = NOW()`);
-        updates.push(`reviewed_by = $${idx++}`);
-        values.push(req.user!.userId);
-        values.push(targetAppId);
-        await execute(`UPDATE kyc_applications SET ${updates.join(', ')} WHERE id = $${idx}`, values);
-      }
-    }
+          if (updates.length > 0) {
+            updates.push(`updated_at = NOW()`);
+            updates.push(`reviewed_at = NOW()`);
+            updates.push(`reviewed_by = $${idx++}`);
+            values.push(req.user!.userId);
+            values.push(targetAppId);
+            await execute(`UPDATE kyc_applications SET ${updates.join(', ')} WHERE id = $${idx}`, values);
+          }
+        }
 
-    let docRecord = null;
-    if (req.file) {
-      const docId = 'kdoc_' + generateUUID();
-      const docType = documentType || 'OTHER';
-      await execute(
-        `INSERT INTO kyc_documents (
+        let docRecord = null;
+        if (req.file) {
+          const docId = 'kdoc_' + generateUUID();
+          const docType = documentType || 'OTHER';
+          await execute(
+            `INSERT INTO kyc_documents (
           id, kyc_application_id, document_type, file_path, original_filename, mime_type, file_size, uploaded_at
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
-        [
-          docId,
-          targetAppId,
-          docType,
-          req.file.path,
-          req.file.originalname,
-          req.file.mimetype,
-          req.file.size
-        ]
-      );
-      docRecord = {
-        id: docId,
-        kycApplicationId: targetAppId,
-        documentType: docType,
-        originalFilename: req.file.originalname,
-        fileSize: req.file.size
-      };
-    }
+            [
+              docId,
+              targetAppId,
+              docType,
+              req.file.path,
+              req.file.originalname,
+              req.file.mimetype,
+              req.file.size
+            ]
+          );
+          docRecord = {
+            id: docId,
+            kycApplicationId: targetAppId,
+            documentType: docType,
+            originalFilename: req.file.originalname,
+            fileSize: req.file.size
+          };
+        }
 
-    const effectiveStatus = status || app?.status;
-    if (effectiveStatus === 'APPROVED') {
-      await execute(
-        `UPDATE users
+        const effectiveStatus = status || app?.status;
+        if (effectiveStatus === 'APPROVED') {
+          await execute(
+            `UPDATE users
          SET is_kyc_completed = true,
              bank_account_name = COALESCE($1, bank_account_name),
              bank_account_number = COALESCE($2, bank_account_number),
              bank_ifsc = COALESCE($3, bank_ifsc),
              bank_name = COALESCE($4, bank_name)
          WHERE id = $5`,
-        [bankAccountName || null, bankAccountNumber || null, bankIfsc || null, bankName || null, targetUserId]
-      );
-    } else if (effectiveStatus === 'REJECTED') {
-      await execute('UPDATE users SET is_kyc_completed = false WHERE id = $1', [targetUserId]);
-    }
+            [bankAccountName || null, bankAccountNumber || null, bankIfsc || null, bankName || null, targetUserId]
+          );
+        } else if (effectiveStatus === 'REJECTED') {
+          await execute('UPDATE users SET is_kyc_completed = false WHERE id = $1', [targetUserId]);
+        }
 
-    await logAuditAction(
-      req.user!.userId,
-      req.user!.role,
-      'ADMIN_UPLOAD_KYC_DOCUMENT',
-      'KYC_APPLICATION',
-      targetAppId,
-      null,
-      { targetUserId, documentType, filename: req.file?.originalname, status: effectiveStatus },
-      getClientIp(req)
-    );
+        await logAuditAction(
+          req.user!.userId,
+          req.user!.role,
+          'ADMIN_UPLOAD_KYC_DOCUMENT',
+          'KYC_APPLICATION',
+          targetAppId,
+          null,
+          { targetUserId, documentType, filename: req.file?.originalname, status: effectiveStatus },
+          getClientIp(req)
+        );
 
-    res.json({
-      success: true,
-      message: 'Client KYC document & details uploaded successfully.',
-      applicationId: targetAppId,
-      document: docRecord
+        res.json({
+          success: true,
+          message: 'Client KYC document & details uploaded successfully.',
+          applicationId: targetAppId,
+          document: docRecord
+        });
+      } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+      }
     });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
 
-// Admin Edit KYC Application Details
-router.put('/kyc/applications/:id', authenticateToken, checkPermission('KYC_REJECT'), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const applicationId = String(req.params.id);
-    const {
-      panNumber,
-      aadhaarNumber,
-      bankAccountName,
-      bankAccountNumber,
-      bankIfsc,
-      bankName,
-      status,
-      rejectionReason
-    } = req.body;
+    // Admin Edit KYC Application Details
+    router.put('/kyc/applications/:id', authenticateToken, checkPermission('KYC_REJECT'), async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const applicationId = String(req.params.id);
+        const {
+          panNumber,
+          aadhaarNumber,
+          bankAccountName,
+          bankAccountNumber,
+          bankIfsc,
+          bankName,
+          status,
+          rejectionReason
+        } = req.body;
 
-    const existing = await queryOne<any>('SELECT * FROM kyc_applications WHERE id = $1', [applicationId]);
-    if (!existing) {
-      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'KYC application not found' } });
-      return;
-    }
+        const existing = await queryOne<any>('SELECT * FROM kyc_applications WHERE id = $1', [applicationId]);
+        if (!existing) {
+          res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'KYC application not found' } });
+          return;
+        }
 
-    const newStatus = status || existing.status;
+        const newStatus = status || existing.status;
 
-    await execute(
-      `UPDATE kyc_applications
+        await execute(
+          `UPDATE kyc_applications
        SET pan_number = COALESCE($1, pan_number),
            aadhaar_number = COALESCE($2, aadhaar_number),
            bank_account_name = COALESCE($3, bank_account_name),
@@ -2208,92 +2209,92 @@ router.put('/kyc/applications/:id', authenticateToken, checkPermission('KYC_REJE
            reviewed_by = $9,
            updated_at = NOW()
        WHERE id = $10`,
-      [
-        panNumber !== undefined ? panNumber : null,
-        aadhaarNumber !== undefined ? aadhaarNumber : null,
-        bankAccountName !== undefined ? bankAccountName : null,
-        bankAccountNumber !== undefined ? bankAccountNumber : null,
-        bankIfsc !== undefined ? bankIfsc : null,
-        bankName !== undefined ? bankName : null,
-        newStatus,
-        rejectionReason || null,
-        req.user!.userId,
-        applicationId
-      ]
-    );
+          [
+            panNumber !== undefined ? panNumber : null,
+            aadhaarNumber !== undefined ? aadhaarNumber : null,
+            bankAccountName !== undefined ? bankAccountName : null,
+            bankAccountNumber !== undefined ? bankAccountNumber : null,
+            bankIfsc !== undefined ? bankIfsc : null,
+            bankName !== undefined ? bankName : null,
+            newStatus,
+            rejectionReason || null,
+            req.user!.userId,
+            applicationId
+          ]
+        );
 
-    if (newStatus === 'APPROVED') {
-      await execute(
-        `UPDATE users
+        if (newStatus === 'APPROVED') {
+          await execute(
+            `UPDATE users
          SET is_kyc_completed = true,
              bank_account_name = COALESCE($1, bank_account_name),
              bank_account_number = COALESCE($2, bank_account_number),
              bank_ifsc = COALESCE($3, bank_ifsc),
              bank_name = COALESCE($4, bank_name)
          WHERE id = $5`,
-        [
-          bankAccountName || existing.bank_account_name,
-          bankAccountNumber || existing.bank_account_number,
-          bankIfsc || existing.bank_ifsc,
-          bankName || existing.bank_name,
-          existing.user_id
-        ]
-      );
-    } else if (newStatus === 'REJECTED') {
-      await execute('UPDATE users SET is_kyc_completed = false WHERE id = $1', [existing.user_id]);
-    }
+            [
+              bankAccountName || existing.bank_account_name,
+              bankAccountNumber || existing.bank_account_number,
+              bankIfsc || existing.bank_ifsc,
+              bankName || existing.bank_name,
+              existing.user_id
+            ]
+          );
+        } else if (newStatus === 'REJECTED') {
+          await execute('UPDATE users SET is_kyc_completed = false WHERE id = $1', [existing.user_id]);
+        }
 
-    await logAuditAction(
-      req.user!.userId,
-      req.user!.role,
-      'ADMIN_EDIT_KYC_APPLICATION',
-      'KYC_APPLICATION',
-      applicationId,
-      existing,
-      { panNumber, aadhaarNumber, bankAccountName, bankAccountNumber, bankIfsc, bankName, status: newStatus },
-      getClientIp(req)
-    );
+        await logAuditAction(
+          req.user!.userId,
+          req.user!.role,
+          'ADMIN_EDIT_KYC_APPLICATION',
+          'KYC_APPLICATION',
+          applicationId,
+          existing,
+          { panNumber, aadhaarNumber, bankAccountName, bankAccountNumber, bankIfsc, bankName, status: newStatus },
+          getClientIp(req)
+        );
 
-    res.json({ success: true, message: `KYC Application ${applicationId} updated successfully.` });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-// Admin Delete KYC Document
-router.delete('/kyc/documents/:id', authenticateToken, checkPermission('KYC_REJECT'), async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const docId = String(req.params.id);
-    const doc = await queryOne<any>('SELECT * FROM kyc_documents WHERE id = $1', [docId]);
-    if (!doc) {
-      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Document not found' } });
-      return;
-    }
-
-    try {
-      if (doc.file_path && fs.existsSync(doc.file_path)) {
-        fs.unlinkSync(doc.file_path);
+        res.json({ success: true, message: `KYC Application ${applicationId} updated successfully.` });
+      } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
       }
-    } catch (_) {}
+    });
 
-    await execute('DELETE FROM kyc_documents WHERE id = $1', [docId]);
+    // Admin Delete KYC Document
+    router.delete('/kyc/documents/:id', authenticateToken, checkPermission('KYC_REJECT'), async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const docId = String(req.params.id);
+        const doc = await queryOne<any>('SELECT * FROM kyc_documents WHERE id = $1', [docId]);
+        if (!doc) {
+          res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Document not found' } });
+          return;
+        }
 
-    await logAuditAction(
-      req.user!.userId,
-      req.user!.role,
-      'ADMIN_DELETE_KYC_DOCUMENT',
-      'KYC_DOCUMENT',
-      docId,
-      doc,
-      null,
-      getClientIp(req)
-    );
+        try {
+          if (doc.file_path && fs.existsSync(doc.file_path)) {
+            fs.unlinkSync(doc.file_path);
+          }
+        } catch (_) { }
 
-    res.json({ success: true, message: 'KYC Document deleted successfully.' });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
+        await execute('DELETE FROM kyc_documents WHERE id = $1', [docId]);
+
+        await logAuditAction(
+          req.user!.userId,
+          req.user!.role,
+          'ADMIN_DELETE_KYC_DOCUMENT',
+          'KYC_DOCUMENT',
+          docId,
+          doc,
+          null,
+          getClientIp(req)
+        );
+
+        res.json({ success: true, message: 'KYC Document deleted successfully.' });
+      } catch (err: any) {
+        res.status(500).json({ success: false, error: err.message });
+      }
+    });
 
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -2392,8 +2393,8 @@ router.post('/orders/:orderId/price', authenticateToken, checkPermission('ORDERS
         `INSERT INTO order_events (id, order_id, from_status, to_status, reason, actor, metadata)
          VALUES ($1, $2, $3, $3, $4, 'ADMIN', $5)`,
         ['evt_' + generateUUID(), order.id, result.rows[0].status,
-          `Admin modified price to ₹${newPrice}`,
-          JSON.stringify({ adminUserId: req.user!.userId, previousPrice: before.rows[0].price, price: newPrice })]
+        `Admin modified price to ₹${newPrice}`,
+        JSON.stringify({ adminUserId: req.user!.userId, previousPrice: before.rows[0].price, price: newPrice })]
       );
       return result.rows[0];
     });
@@ -2588,38 +2589,70 @@ router.post('/orders/create', authenticateToken, checkPermission('ORDERS_MANAGE_
 router.post('/positions/:id/edit', authenticateToken, checkPermission('POSITIONS_EDIT_ADMIN'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const positionId = req.params.id as string;
-    const { netQty, averagePrice, buyPrice, sellPrice } = req.body;
+    const { netQty, averagePrice, buyPrice, sellPrice, reason } = req.body;
 
-    const pos = await queryOne<any>('SELECT * FROM positions WHERE id = $1', [positionId]);
-    if (!pos) {
+    const result = await withTransaction(async (client) => {
+      const posRow = await client.query('SELECT * FROM positions WHERE id = $1 FOR UPDATE', [positionId]);
+      if (posRow.rows.length === 0) return { notFound: true };
+      const pos = posRow.rows[0];
+
+      const oldQty = parseInt(pos.net_qty, 10);
+      const oldAvgPx = parseFloat(pos.average_price);
+
+      const nQty = netQty !== undefined ? parseInt(netQty, 10) : oldQty;
+      const avgPx = averagePrice !== undefined ? parseFloat(averagePrice) : oldAvgPx;
+      const bQty = nQty > 0 ? nQty : 0;
+      const sQty = nQty < 0 ? Math.abs(nQty) : 0;
+      const bPx = nQty > 0 ? avgPx : 0;
+      const sPx = nQty < 0 ? avgPx : 0;
+
+      await client.query(
+        `UPDATE positions
+         SET net_qty = $1, average_price = $2, buy_qty = $3, sell_qty = $4, buy_price = $5, sell_price = $6, updated_at = NOW()
+         WHERE id = $7`,
+        [nQty, avgPx, bQty, sQty, bPx, sPx, positionId]
+      );
+
+      // Financial correction audit ledger record
+      const walletRow = await client.query('SELECT cash_balance FROM virtual_wallets WHERE user_id = $1 FOR UPDATE', [pos.user_id]);
+      const currentCash = walletRow.rows.length ? parseFloat(walletRow.rows[0].cash_balance) : 0;
+
+      await client.query(
+        `INSERT INTO wallet_ledger (id, transaction_id, user_id, transaction_type, amount, balance_before, balance_after, reference_id, created_by, metadata)
+         VALUES ($1, $2, $3, 'ADMIN_POSITION_CORRECTION', $4, $5, $6, $7, $8, $9)`,
+        [
+          'led_' + generateUUID(), generateUUID(), pos.user_id,
+          Math.abs(nQty * avgPx - oldQty * oldAvgPx), currentCash, currentCash,
+          positionId, req.user!.userId,
+          JSON.stringify({
+            symbol: pos.symbol,
+            oldNetQty: oldQty,
+            newNetQty: nQty,
+            oldAveragePrice: oldAvgPx,
+            newAveragePrice: avgPx,
+            costBasisBefore: Number((oldQty * oldAvgPx).toFixed(2)),
+            costBasisAfter: Number((nQty * avgPx).toFixed(2)),
+            reason: reason || 'Admin manual position adjustment'
+          })
+        ]
+      );
+
+      await VirtualWalletLedger.recomputeUsedMarginForUser(pos.user_id, client);
+
+      return { pos, nQty, avgPx };
+    });
+
+    if (result.notFound) {
       res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Position not found' } });
       return;
     }
 
-    const nQty = netQty !== undefined ? parseInt(netQty, 10) : parseInt(pos.net_qty, 10);
-    const avgPx = averagePrice !== undefined ? parseFloat(averagePrice) : parseFloat(pos.average_price);
-    const bQty = nQty > 0 ? nQty : 0;
-    const sQty = nQty < 0 ? Math.abs(nQty) : 0;
-    const bPx = nQty > 0 ? avgPx : 0;
-    const sPx = nQty < 0 ? avgPx : 0;
-
-    await execute(
-      `UPDATE positions
-       SET net_qty = $1, average_price = $2, buy_qty = $3, sell_qty = $4, buy_price = $5, sell_price = $6, updated_at = NOW()
-       WHERE id = $7`,
-      [nQty, avgPx, bQty, sQty, bPx, sPx, positionId]
+    await logAuditAction(
+      req.user!.userId, req.user!.role, 'ADMIN_EDIT_POSITION', 'POSITION', positionId, null,
+      { netQty: result.nQty, averagePrice: result.avgPx, reason }, getClientIp(req)
     );
 
-    // B1 fix: every other code path that changes positions.net_qty (fills, cancels, square-off)
-    // immediately recomputes used_margin from the new position set; this route didn't, so an
-    // admin qty edit could leave used_margin reflecting the pre-edit quantity indefinitely,
-    // overstating the user's buying power/withdrawable balance until an unrelated order event
-    // happened to trigger a recompute.
-    await VirtualWalletLedger.recomputeUsedMarginForUser(pos.user_id);
-
-    await logAuditAction(req.user!.userId, req.user!.role, 'ADMIN_EDIT_POSITION', 'POSITION', positionId, null, { netQty: nQty, averagePrice: avgPx }, getClientIp(req));
-
-    res.json({ success: true, message: `Position updated successfully. Net Qty: ${nQty}, Avg Price: ₹${avgPx}` });
+    res.json({ success: true, message: `Position updated successfully. Net Qty: ${result.nQty}, Avg Price: ₹${result.avgPx}` });
   } catch (err: any) {
     res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: err.message } });
   }
@@ -2918,8 +2951,8 @@ router.get('/broker/dhan-token-status', authenticateToken, checkPermission('BROK
       message: isExpired
         ? '🚨 Token is expired. Update required immediately.'
         : isExpiringSoon
-        ? `⚠️ Token expires in ${minutesLeft} minutes. Please renew soon.`
-        : `✅ Token is healthy. Expires in ~${(minutesLeft/60).toFixed(1)} hours.`
+          ? `⚠️ Token expires in ${minutesLeft} minutes. Please renew soon.`
+          : `✅ Token is healthy. Expires in ~${(minutesLeft / 60).toFixed(1)} hours.`
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: err.message } });
@@ -3086,7 +3119,7 @@ router.get('/executions/provenance', authenticateToken, checkPermission('EXECUTI
 router.get('/finance/reserves', authenticateToken, checkPermission('RESERVES_RECONCILE'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { totalCash, totalLiability, totalUsedMargin } = await VirtualWalletLedger.getPlatformTotalLiability();
-    
+
     // Get latest recorded platform bank reserve snapshot
     const latestSnapshot = await queryOne<any>(
       'SELECT * FROM platform_reserves ORDER BY created_at DESC LIMIT 1'
@@ -3427,7 +3460,7 @@ router.post('/customers/:id/suspend', authenticateToken, checkPermission('CUSTOM
     await execute(
       `UPDATE virtual_wallets SET status = 'SUSPENDED', updated_at = NOW() WHERE user_id = $1`,
       [customerId]
-    ).catch(() => {});
+    ).catch(() => { });
 
     await logAuditAction(
       req.user!.userId, req.user!.role,
@@ -3477,7 +3510,7 @@ router.post('/customers/:id/activate', authenticateToken, checkPermission('CUSTO
     await execute(
       `UPDATE virtual_wallets SET status = 'ACTIVE', updated_at = NOW() WHERE user_id = $1`,
       [customerId]
-    ).catch(() => {});
+    ).catch(() => { });
 
     await logAuditAction(
       req.user!.userId, req.user!.role,
@@ -3521,7 +3554,7 @@ router.post('/customers/:id/lock', authenticateToken, checkPermission('CUSTOMERS
     await execute(
       `UPDATE virtual_wallets SET status = 'FROZEN', updated_at = NOW() WHERE user_id = $1`,
       [customerId]
-    ).catch(() => {});
+    ).catch(() => { });
 
     await logAuditAction(
       req.user!.userId, req.user!.role,
@@ -3795,7 +3828,7 @@ router.post('/customers/:id/close', authenticateToken, checkPermission('CUSTOMER
     await execute(
       `UPDATE virtual_wallets SET status = 'SUSPENDED', updated_at = NOW() WHERE user_id = $1`,
       [customerId]
-    ).catch(() => {});
+    ).catch(() => { });
 
     await logAuditAction(
       req.user!.userId, req.user!.role,
@@ -4074,8 +4107,8 @@ router.post('/customers/:id/kyc/request-reupload', authenticateToken, checkPermi
 router.get('/permissions/matrix', authenticateToken, checkPermission('ADMIN_BROAD_VIEW'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const roles = [
-      'SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FINANCE_MANAGER', 'RISK_MANAGER', 
-      'OPERATIONS_MANAGER', 'KYC_OFFICER', 'DEALER', 'SUPPORT_AGENT', 'ANALYST', 
+      'SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FINANCE_MANAGER', 'RISK_MANAGER',
+      'OPERATIONS_MANAGER', 'KYC_OFFICER', 'DEALER', 'SUPPORT_AGENT', 'ANALYST',
       'READ_ONLY_AUDITOR', 'USER'
     ];
 
@@ -4160,8 +4193,8 @@ router.post('/permissions/assign-role', authenticateToken, checkPermission('MANA
     }
 
     const validRoles = [
-      'SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FINANCE_MANAGER', 'RISK_MANAGER', 
-      'OPERATIONS_MANAGER', 'KYC_OFFICER', 'DEALER', 'SUPPORT_AGENT', 'ANALYST', 
+      'SUPER_ADMIN', 'ADMIN', 'MANAGER', 'FINANCE_MANAGER', 'RISK_MANAGER',
+      'OPERATIONS_MANAGER', 'KYC_OFFICER', 'DEALER', 'SUPPORT_AGENT', 'ANALYST',
       'READ_ONLY_AUDITOR', 'USER'
     ];
 
@@ -4485,7 +4518,7 @@ router.post('/email/config', authenticateToken, checkRole(['SUPER_ADMIN', 'ADMIN
   try {
     const { EmailService } = await import('../services/EmailService');
     const { smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass, emailFrom, enabled, highPriorityOnly, requireRegistrationOtp, notifyOrders, notifyFunds, notifyKyc, notifySecurity, superAdminAlertEmail, superAdminNotificationsEnabled } = req.body;
-    
+
     const updatePayload: any = {};
     if (smtpHost !== undefined) updatePayload.smtpHost = String(smtpHost).trim();
     if (smtpPort !== undefined) updatePayload.smtpPort = parseInt(smtpPort, 10);
@@ -4524,7 +4557,7 @@ router.post('/email/verify', authenticateToken, checkRole(['SUPER_ADMIN', 'ADMIN
   try {
     const { EmailService } = await import('../services/EmailService');
     const { smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass } = req.body || {};
-    
+
     let testConfig: any = undefined;
     if (smtpHost && smtpUser && smtpPass && smtpPass !== '••••••••') {
       testConfig = {

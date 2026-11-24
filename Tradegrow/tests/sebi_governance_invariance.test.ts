@@ -119,7 +119,7 @@ describe('Phase 7: SEBI Regulatory Governance & Chinese Wall Invariance Tests', 
   beforeAll(async () => {
     await runMigrations();
     await seedDatabase();
-  });
+  }, 30000);
 
   describe('1. SEBI Blackout Period [T-30, T+5] Enforcement', () => {
     const publishedDate = new Date(); // Published today (T=0)

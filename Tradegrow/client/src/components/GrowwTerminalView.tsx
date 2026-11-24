@@ -859,8 +859,8 @@ export const GrowwTerminalView: React.FC<GrowwTerminalViewProps> = ({
         <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono">
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
             <span className="text-[10px] text-slate-400 uppercase font-bold block mb-1">Cash Balance</span>
-            <span className="text-sm font-extrabold text-white">
-              ₹{wallet ? wallet.cashBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
+            <span className={`text-sm font-extrabold ${(wallet?.cashBalance ?? 0) < 0 ? 'text-rose-400' : 'text-white'}`}>
+              {(wallet?.cashBalance ?? 0) < 0 ? `-₹${Math.abs(wallet!.cashBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : `₹${wallet ? wallet.cashBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}`}
             </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
@@ -872,13 +872,13 @@ export const GrowwTerminalView: React.FC<GrowwTerminalViewProps> = ({
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
             <span className="text-[10px] text-slate-400 uppercase font-bold block mb-1">Realized P&L</span>
             <span className={`text-sm font-extrabold ${(wallet?.realizedPnl || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {(wallet?.realizedPnl || 0) >= 0 ? '+' : ''}₹{(wallet?.realizedPnl || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {(wallet?.realizedPnl || 0) >= 0 ? '+' : '-'}₹{Math.abs(wallet?.realizedPnl || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
             <span className="text-[10px] text-slate-400 uppercase font-bold block mb-1">Buying Power</span>
-            <span className="text-sm font-extrabold text-emerald-400">
-              ₹{wallet ? wallet.buyingPower.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
+            <span className={`text-sm font-extrabold ${(wallet?.buyingPower ?? 0) < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+              {(wallet?.buyingPower ?? 0) < 0 ? `-₹${Math.abs(wallet!.buyingPower).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : `₹${wallet ? wallet.buyingPower.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}`}
             </span>
           </div>
         </div>

@@ -309,5 +309,27 @@
 }
 ```
 
+### 6.3 Admin Real-time Invariance Event (`ADMIN_NOTIFICATION_CREATED`)
+```json
+{
+  "channel": "admin:events",
+  "data": {
+    "id": "ntf_9fa4b0e5",
+    "eventType": "LEDGER_INVARIANCE_DRIFT",
+    "userId": "usr_78a1bc4",
+    "payload": {
+      "username": "trader_one",
+      "cashBalance": 100000.0,
+      "ledgerBalance": 85000.0,
+      "cashDiff": 15000.0,
+      "usedMargin": 12000.0,
+      "recomputedMargin": 12000.0,
+      "marginDiff": 0.0,
+      "timestamp": "2026-11-18T15:45:00.000Z"
+    }
+  }
+}
+```
+
 ---
 *API contracts specification certified and saved to [01_UNIFIED_API_CONTRACTS.md](file:///d:/2026%20C%20downloads/tradegrow%20app/docs/api/01_UNIFIED_API_CONTRACTS.md).*

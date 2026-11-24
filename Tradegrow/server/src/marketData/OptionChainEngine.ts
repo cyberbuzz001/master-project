@@ -31,6 +31,12 @@ export class OptionChainEngine {
         const ceToken = `${segment}_${underlying}_${item.strikePrice}_CE`;
         const peToken = `${segment}_${underlying}_${item.strikePrice}_PE`;
         visibleTokens.push(ceToken, peToken);
+        if (item.ce?.instrumentToken && item.ce.instrumentToken !== ceToken) {
+          visibleTokens.push(item.ce.instrumentToken);
+        }
+        if (item.pe?.instrumentToken && item.pe.instrumentToken !== peToken) {
+          visibleTokens.push(item.pe.instrumentToken);
+        }
 
         if (item.ce?.ltp && item.ce.ltp > 0) {
           const ceTick: MarketTick = {
@@ -94,25 +100,30 @@ export class OptionChainEngine {
       });
 
       if (visibleTokens.length > 0) {
-        mde.subscribe(visibleTokens);
+        // Forward option chain tokens to Angel One (designated option chain provider) without exhausting Dhan
+        const angelAdapter = mde.getAngelOneAdapter();
+        if (angelAdapter) {
+          angelAdapter.subscribe(visibleTokens);
+        }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   /**
    * Retrieves the live option contract LTP from the latest cached option chains
    * (sourced from Dhan, Angel One, or NSE) or evaluates Black-Scholes dynamically against the live spot index.
    */
-  public static getLiveOptionLtp(underlying: string, strike: number, isCall: boolean): { ltp: number; source: 'live' | 'bs_estimate' } | null {
+  public static getLiveOptionLtp(underlying: string, strike: number, isCall: boolean, targetExpiry?: string): { ltp: number; source: 'live' | 'bs_estimate' } | null {
     const rawSym = (underlying || 'NIFTY').toUpperCase().trim();
     const cleanSym = rawSym === 'SENSEX' || rawSym === 'BSE SENSEX' ? 'SENSEX' :
-                     rawSym === 'BANKNIFTY' ? 'BANKNIFTY' :
-                     rawSym === 'FINNIFTY' ? 'FINNIFTY' :
-                     rawSym === 'MIDCPNIFTY' ? 'MIDCPNIFTY' : 'NIFTY';
+      rawSym === 'BANKNIFTY' ? 'BANKNIFTY' :
+        rawSym === 'FINNIFTY' ? 'FINNIFTY' :
+          rawSym === 'MIDCPNIFTY' ? 'MIDCPNIFTY' : 'NIFTY';
 
     // 1. Search OptionChainEngine responseCache
     for (const [key, entry] of OptionChainEngine.responseCache.entries()) {
       if (key.startsWith(cleanSym) && entry.data?.chain && Array.isArray(entry.data.chain)) {
+        if (targetExpiry && !key.includes(targetExpiry)) continue;
         const row = entry.data.chain.find((r: any) => Math.abs(r.strikePrice - strike) < 0.01);
         if (row) {
           const leg = isCall ? row.ce : row.pe;
@@ -123,12 +134,36 @@ export class OptionChainEngine {
       }
     }
 
+    // 1b. Search AngelOneAdapter optionChainData snapshot (Tier 0 Option Chain Provider)
+    try {
+      const angelAdapter = MarketDataEngine.getInstance().getAngelOneAdapter();
+      if (angelAdapter && angelAdapter.optionChainData?.chains) {
+        const chains = angelAdapter.optionChainData.chains[cleanSym];
+        if (chains) {
+          const expKeys = targetExpiry && chains[targetExpiry] ? [targetExpiry] : Object.keys(chains).sort();
+          for (const expKey of expKeys) {
+            const expChain = chains[expKey];
+            if (expChain?.rows && Array.isArray(expChain.rows)) {
+              const row = expChain.rows.find((r: any) => Math.abs(r.strikePrice - strike) < 0.01);
+              if (row) {
+                const leg = isCall ? row.ce : row.pe;
+                if (leg && typeof leg.ltp === 'number' && leg.ltp > 0) {
+                  return { ltp: leg.ltp, source: 'live' };
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch (_) { }
+
     // 2. Search DhanAdapter optionChainCache
     try {
       const { DhanAdapter } = require('./DhanAdapter');
       if (DhanAdapter.optionChainCache) {
         for (const [key, entry] of DhanAdapter.optionChainCache.entries()) {
           if (key.startsWith(cleanSym) && entry.rows && Array.isArray(entry.rows)) {
+            if (targetExpiry && !key.includes(targetExpiry)) continue;
             const row = entry.rows.find((r: any) => Math.abs(r.strikePrice - strike) < 0.01);
             if (row) {
               const leg = isCall ? row.ce : row.pe;
@@ -139,7 +174,7 @@ export class OptionChainEngine {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 2b. Check direct authoritative broker/exchange ticks from MarketDataEngine cache
     const engine = MarketDataEngine.getInstance();
@@ -150,6 +185,13 @@ export class OptionChainEngine {
       `${cleanSym} ${strike} ${isCall ? 'CE' : 'PE'}`,
       `${cleanSym}_${strike}_${isCall ? 'CE' : 'PE'}`
     ];
+    if (targetExpiry) {
+      const cleanExp = targetExpiry.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      optAliases.push(`${segment}_${cleanSym}_${strike}_${isCall ? 'CE' : 'PE'}_${targetExpiry}`);
+      optAliases.push(`${segment}_${cleanSym}_${targetExpiry}_${strike}_${isCall ? 'CE' : 'PE'}`);
+      optAliases.push(`${segment}_${cleanSym}${cleanExp}${strike}${isCall ? 'CE' : 'PE'}`);
+      optAliases.push(`${cleanSym} ${targetExpiry} ${strike} ${isCall ? 'CE' : 'PE'}`);
+    }
     for (const alias of optAliases) {
       const dt = engine.getCachedTick(alias);
       if (dt && dt.ltp > 0 && dt.source !== 'position_broadcast' && dt.source !== 'synthetic_skew') {
@@ -180,9 +222,9 @@ export class OptionChainEngine {
 
     const moneynessSkew = isCall
       ? Math.exp(-0.5 * Math.pow(Math.max(0, strike - atm) / (4.5 * step), 1.6)) *
-        Math.exp(-0.5 * Math.pow(Math.max(0, atm - strike) / (2.8 * step), 2.2))
+      Math.exp(-0.5 * Math.pow(Math.max(0, atm - strike) / (2.8 * step), 2.2))
       : Math.exp(-0.5 * Math.pow(Math.max(0, atm - strike) / (4.5 * step), 1.6)) *
-        Math.exp(-0.5 * Math.pow(Math.max(0, strike - atm) / (2.8 * step), 2.2));
+      Math.exp(-0.5 * Math.pow(Math.max(0, strike - atm) / (2.8 * step), 2.2));
 
     const oi = Math.max(10000, Math.round(baseScale * (0.65 + seed) * moneynessSkew * roundBoost));
     const oiChange = Math.round(oi * (changePercent / 100) * 0.15);
@@ -267,14 +309,14 @@ export class OptionChainEngine {
     // Fetch live spot price from MarketDataEngine
     const spotToken = isSensex ? 'BSE_SENSEX' : isBanknifty ? 'NSE_BANKNIFTY' : isFinnifty ? 'NSE_FINNIFTY' : isMidcp ? 'NSE_MIDCPNIFTY' : 'NSE_NIFTY50';
     let spotTick: MarketTick | null | undefined = MarketDataEngine.getInstance().getCachedTick(spotToken) ||
-                   (spotToken === 'NSE_NIFTY50' ? MarketDataEngine.getInstance().getCachedTick('NSE_NIFTY') : null) ||
-                   MarketDataEngine.getInstance().getCachedTick(rawSym);
+      (spotToken === 'NSE_NIFTY50' ? MarketDataEngine.getInstance().getCachedTick('NSE_NIFTY') : null) ||
+      MarketDataEngine.getInstance().getCachedTick(rawSym);
 
     if (!spotTick || spotTick.ltp <= 0) {
       try {
         const angel = MarketDataEngine.getInstance().getAngelOneAdapter();
         spotTick = await angel.getQuote(spotToken);
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (spotTick && spotTick.ltp > 0) {
@@ -286,8 +328,8 @@ export class OptionChainEngine {
     const spotPrice = (params.spotPrice && params.spotPrice > 0)
       ? params.spotPrice
       : (spotTick && spotTick.ltp > 0)
-      ? spotTick.ltp
-      : (OptionChainEngine.lastKnownSpotPrices.get(spotToken) || defaultFallbackSpot);
+        ? spotTick.ltp
+        : (OptionChainEngine.lastKnownSpotPrices.get(spotToken) || defaultFallbackSpot);
 
     const spotSource = spotTick?.source || 'dhan';
     const futuresPrice = spotPrice > 0 ? spotPrice + (isBanknifty ? 140 : isSensex ? 210 : 65) : 0;
@@ -495,7 +537,7 @@ export class OptionChainEngine {
                 await dhanAdapter.setAccessToken(dbToken);
                 dhanChain = await dhanAdapter.getOptionChain(underlying, expiry);
               }
-            } catch (_) {}
+            } catch (_) { }
           }
         }
 
@@ -607,15 +649,15 @@ export class OptionChainEngine {
 
       // Multi-key tick lookup for maximum resilience (DB token, secId, Canonical token, raw numeric)
       const rawCe = (ceDbToken ? engine.getCachedTick(ceDbToken) : null) ||
-                    (ceSecId ? engine.getCachedTick(ceSecId) : null) ||
-                    engine.getCachedTick(ceTokenFallback) ||
-                    (ceRawToken ? engine.getCachedTick(ceRawToken) : null);
+        (ceSecId ? engine.getCachedTick(ceSecId) : null) ||
+        engine.getCachedTick(ceTokenFallback) ||
+        (ceRawToken ? engine.getCachedTick(ceRawToken) : null);
       const ceTick = isFresh(rawCe) ? rawCe : null;
 
       const rawPe = (peDbToken ? engine.getCachedTick(peDbToken) : null) ||
-                    (peSecId ? engine.getCachedTick(peSecId) : null) ||
-                    engine.getCachedTick(peTokenFallback) ||
-                    (peRawToken ? engine.getCachedTick(peRawToken) : null);
+        (peSecId ? engine.getCachedTick(peSecId) : null) ||
+        engine.getCachedTick(peTokenFallback) ||
+        (peRawToken ? engine.getCachedTick(peRawToken) : null);
       const peTick = isFresh(rawPe) ? rawPe : null;
 
       const distance = Math.abs(strike - atmStrike);

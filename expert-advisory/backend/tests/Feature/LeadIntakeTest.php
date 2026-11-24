@@ -116,4 +116,17 @@ class LeadIntakeTest extends TestCase
         $this->assertSame('vendor_feed', $lead->source->code);
         $this->assertSame('vendor-a', $lead->vendor->code);
     }
+
+    public function test_lead_can_be_captured_with_mobile_only(): void
+    {
+        $this->postJson('/api/v1/public/leads', [
+            'mobile' => '9876543210',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.received', true);
+
+        $lead = Lead::query()->sole();
+        $this->assertSame('+919876543210', $lead->mobile);
+        $this->assertSame('Unnamed Lead', $lead->full_name);
+    }
 }

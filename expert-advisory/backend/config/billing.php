@@ -45,7 +45,7 @@ return [
         ],
         // A manually recorded payment must be verified by someone other than the person who recorded it.
         'require_separate_verifier' => (bool) env('BILLING_SEPARATE_VERIFIER', true),
-        'require_proof_for_manual' => (bool) env('BILLING_REQUIRE_PROOF', true),
+        'require_proof_for_manual' => (bool) env('BILLING_REQUIRE_PROOF', false),
         // Gateways are configured in Phase 4b; nothing is enabled by default.
         'providers' => [
             'cashfree' => ['enabled' => (bool) env('CASHFREE_ENABLED', false)],

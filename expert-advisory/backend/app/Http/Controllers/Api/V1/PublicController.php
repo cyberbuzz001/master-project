@@ -83,7 +83,7 @@ final class PublicController extends Controller
         }
 
         $data = $request->validate([
-            'full_name' => ['required', 'string', 'min:2', 'max:120'],
+            'full_name' => ['nullable', 'string', 'max:120'],
             'mobile' => ['required', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail): void {
                 if (PhoneNormalizer::toE164(is_string($value) ? $value : null) === null) {
                     $fail('Enter a valid mobile number.');
@@ -98,8 +98,8 @@ final class PublicController extends Controller
             'capital_range' => ['nullable', Rule::in(['under_1l', '1l_5l', '5l_25l', '25l_1cr', 'over_1cr', 'prefer_not'])],
             'segments' => ['nullable', 'array', 'max:4'],
             'segments.*' => [Rule::in(['equity', 'options', 'futures', 'commodity'])],
-            'consents' => ['required', 'array'],
-            'consents.data_processing' => ['required', 'accepted'],
+            'consents' => ['nullable', 'array'],
+            'consents.data_processing' => ['sometimes', 'accepted'],
             'consents.calls' => ['sometimes', 'boolean'],
             'consents.whatsapp' => ['sometimes', 'boolean'],
             'consents.marketing_email' => ['sometimes', 'boolean'],

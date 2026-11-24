@@ -487,6 +487,7 @@ export class PortfolioService {
         }
       }
       if (tokensToSubscribe.length > 0) {
+        engine.pinPositionTokens(tokensToSubscribe);
         engine.subscribe(tokensToSubscribe);
       }
 

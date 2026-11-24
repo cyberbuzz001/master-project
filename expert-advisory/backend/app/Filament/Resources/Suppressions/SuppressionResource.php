@@ -88,7 +88,7 @@ class SuppressionResource extends Resource
                 TextColumn::make('email')->label('Email')->searchable()->copyable()->placeholder('—'),
                 TextColumn::make('reason')->label('Reason')->badge()->color('danger'),
                 TextColumn::make('channel')->label('Channel')->badge()->color('warning'),
-                TextColumn::make('evidence_text')->label('Evidence')->limit(40)->tooltip(fn (SuppressionRecord $r) => $r->evidence_text),
+                TextColumn::make('evidence_text')->label('Evidence')->limit(40)->tooltip(fn (SuppressionRecord $record) => $record->evidence_text),
                 TextColumn::make('created_at')->label('Suppressed At')->dateTime('d M Y, h:i A', $tz)->sortable(),
             ])
             ->filters([

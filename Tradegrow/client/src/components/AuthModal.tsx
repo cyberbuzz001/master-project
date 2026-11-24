@@ -183,6 +183,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess, initialMode, on
 
     setIsSubmitting(true);
     try {
+      const refCode = localStorage.getItem('tg_ref') || localStorage.getItem('referralCode') || new URLSearchParams(window.location.search).get('r') || new URLSearchParams(window.location.search).get('ref') || undefined;
       const res = await fetch('/api/v1/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -191,7 +192,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess, initialMode, on
           phoneNumber: cleanPhone,
           password,
           otp: cleanOtp,
-          ...(username.trim() ? { username: username.trim() } : {})
+          ...(username.trim() ? { username: username.trim() } : {}),
+          ...(refCode ? { referralCode: refCode } : {})
         }),
       });
       const data = await res.json();

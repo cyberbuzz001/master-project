@@ -286,4 +286,31 @@ erDiagram
 ```
 
 ---
+
+## 5. High-Performance Composite Indexes & Regulatory Invariance (Migrations 049 & 050)
+
+To support sub-millisecond query execution across multi-replica high concurrency, the following composite and partial indexes are maintained:
+
+### A. Order Execution & State Pipeline
+- `idx_orders_user_created_desc`: `orders(user_id, created_at DESC)` — Rapid pagination of user trade book and recent orders.
+- `idx_orders_user_status_created`: `orders(user_id, status, created_at DESC)` — Filtering pending and open orders per user.
+- `idx_orders_user_symbol_status`: `orders(user_id, symbol, status)` — Fast lookup of user pending legs for margin calculations.
+- `idx_orders_active_pipeline`: Partial index on `orders(status, created_at ASC) WHERE status IN ('ACCEPTED','PENDING','EXECUTING','PARTIALLY_FILLED')` — High-speed execution engine queue polling.
+
+### B. Wallet Ledger & Financial Audit Trails
+- `idx_wallet_ledger_user_created_desc`: `wallet_ledger(user_id, created_at DESC)` — Instant retrieval of latest user balance for ledger invariance audits.
+- `idx_wallet_ledger_ref_lookup`: `wallet_ledger(reference_id)` — Idempotent cross-referencing between order fills and ledger entries.
+
+### C. Live Risk & Open Positions
+- `idx_positions_user_open_qty`: Partial index on `positions(user_id, symbol, product_type) WHERE net_qty != 0` — Instant isolation of active risk exposure and used margin recomputation.
+
+### D. Audit Logging & Compliance
+- `idx_audit_logs_actor_timestamp`: `audit_logs(actor_id, timestamp DESC)` — Real-time tracking of administrator interventions and approval audits.
+
+### E. SEBI Derivatives Expiry Invariance (Migration 049)
+- **NSE Weekly & Monthly Contracts** (`NIFTY`, `BANKNIFTY`, `FINNIFTY`, `MIDCPNIFTY`): Standardized to **Tuesday**.
+- **BSE Index Weekly Contracts** (`SENSEX`): Standardized to **Thursday**.
+- **BSE Monthly Contracts** (`SENSEX`, `BANKEX`): Standardized to the **Last Thursday of the expiry month**.
+
+---
 *Entity relationship diagrams certified and saved to [02_ENTITY_RELATIONSHIP_DIAGRAM.md](file:///d:/2026%20C%20downloads/tradegrow%20app/docs/database/02_ENTITY_RELATIONSHIP_DIAGRAM.md).*

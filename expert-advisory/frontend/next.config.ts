@@ -63,6 +63,8 @@ const nextConfig: NextConfig = {
       { source: "/about-us", destination: "/about", permanent: true },
       { source: "/testimonials-and-portfolio", destination: "/testimonials", permanent: true },
       { source: "/policy", destination: "/legal/refund-policy", permanent: true },
+      { source: "/office", destination: "https://api.expertstocks.in/office", permanent: false },
+      { source: "/office/:path*", destination: "https://api.expertstocks.in/office/:path*", permanent: false },
       ...retiredTemplatePages.map((slug) => ({ source: `/${slug}`, destination: "/", permanent: true })),
     ];
   },

@@ -22,6 +22,25 @@ export class DhanAdapter implements IMarketDataProvider {
   public subscribedTokens: Set<string> = new Set();
   private requestedTokens: Set<string> = new Set();
   private subscribedSecurityIds: Set<string> = new Set();
+  public static pinnedSecurityIds: Set<string> = new Set();
+
+  public pinTokens(tokens: string[]): void {
+    for (const t of tokens) {
+      const mapping = this.resolveSecurityMapping(t);
+      if (mapping?.securityId) {
+        DhanAdapter.pinnedSecurityIds.add(String(mapping.securityId).trim());
+      }
+    }
+  }
+
+  public unpinTokens(tokens: string[]): void {
+    for (const t of tokens) {
+      const mapping = this.resolveSecurityMapping(t);
+      if (mapping?.securityId) {
+        DhanAdapter.pinnedSecurityIds.delete(String(mapping.securityId).trim());
+      }
+    }
+  }
 
   private clientId: string;
   private accessToken: string;
@@ -568,9 +587,9 @@ export class DhanAdapter implements IMarketDataProvider {
 
     if (listToSubscribe.length > availableSlots) {
       const neededSlots = listToSubscribe.length - availableSlots;
-      // Evict non-core active subscriptions using Dhan RequestCode 16 to free up slots
+      // Evict non-core and non-pinned active subscriptions using Dhan RequestCode 16 to free up slots
       const evictableIds = Array.from(this.subscribedSecurityIds).filter(
-        id => !CORE_SEC_IDS.has(id) && !newItemsMap.has(id)
+        id => !CORE_SEC_IDS.has(id) && !DhanAdapter.pinnedSecurityIds.has(id) && !newItemsMap.has(id)
       );
       const toEvict = evictableIds.slice(0, neededSlots);
       if (toEvict.length > 0) {

@@ -16,6 +16,7 @@ use App\Models\LeadStatusHistory;
 use App\Models\SuppressionRecord;
 use App\Models\User;
 use Exception;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -551,12 +552,10 @@ Output ONLY the raw JSON array without markdown formatting.';
                         continue;
                     }
 
-                    // Determine Initial Communication State
-                    $commState = 'CONSENT_UNKNOWN';
+                    // Determine Initial Communication State (agreed list defaults to eligible)
+                    $commState = 'ELIGIBLE_WHATSAPP';
                     if ($consentWhatsapp && $consentCalls) {
                         $commState = 'CONSENT_VERIFIED';
-                    } elseif ($consentWhatsapp) {
-                        $commState = 'ELIGIBLE_WHATSAPP';
                     } elseif ($consentCalls) {
                         $commState = 'ELIGIBLE_PHONE';
                     }
@@ -577,27 +576,48 @@ Output ONLY the raw JSON array without markdown formatting.';
                     }
 
                     // Create Lead
-                    $lead = Lead::create([
-                        'full_name' => $name,
-                        'mobile' => $mobile,
-                        'email' => $row['email'] ?? null,
-                        'city' => $row['city'] ?? null,
-                        'state' => $row['state'] ?? null,
-                        'country' => 'India',
-                        'status' => 'NEW',
-                        'communication_state' => $commState,
-                        'ai_score' => $initialScore,
-                        'ai_grade' => $initialScore >= 40 ? 'WARM' : 'COLD',
-                        'lead_score_explanation' => 'Initial score assigned on import based on profile completeness and verified consent.',
-                        'preferred_language' => $row['preferred_language'] ?? 'en',
-                        'lead_source_id' => $leadSourceId,
-                        'vendor_id' => $vendorId,
-                        'campaign_id' => $campaignId,
-                        'lead_import_batch_id' => $batch->id,
-                        'assigned_employee_id' => $assignEmployeeId,
-                        'assigned_at' => $assignEmployeeId ? now() : null,
-                        'message' => $row['notes'] ?? null,
-                    ]);
+                    try {
+                        $lead = Lead::create([
+                            'full_name' => $name,
+                            'mobile' => $mobile,
+                            'email' => $row['email'] ?? null,
+                            'city' => $row['city'] ?? null,
+                            'state' => $row['state'] ?? null,
+                            'country' => 'India',
+                            'status' => 'NEW',
+                            'communication_state' => $commState,
+                            'ai_score' => $initialScore,
+                            'ai_grade' => $initialScore >= 40 ? 'WARM' : 'COLD',
+                            'lead_score_explanation' => 'Initial score assigned on import based on profile completeness and verified consent.',
+                            'preferred_language' => $row['preferred_language'] ?? 'en',
+                            'lead_source_id' => $leadSourceId,
+                            'vendor_id' => $vendorId,
+                            'campaign_id' => $campaignId,
+                            'lead_import_batch_id' => $batch->id,
+                            'assigned_employee_id' => $assignEmployeeId,
+                            'assigned_at' => $assignEmployeeId ? now() : null,
+                            'message' => $row['notes'] ?? null,
+                        ]);
+                    } catch (QueryException $e) {
+                        $existing = Lead::where('mobile', $mobile)->first();
+                        if ($existing && $duplicateStrategy === 'update_empty_fields' && $user->can('update', $existing)) {
+                            $updates = [];
+                            if ($existing->full_name === 'Unnamed Lead' && $name !== 'Unnamed Lead') {
+                                $updates['full_name'] = $name;
+                            }
+                            if (empty($existing->city) && ! empty($row['city'])) {
+                                $updates['city'] = $row['city'];
+                            }
+                            if (empty($existing->email) && ! empty($row['email'])) {
+                                $updates['email'] = $row['email'];
+                            }
+                            if (! empty($updates)) {
+                                $existing->update($updates);
+                            }
+                        }
+
+                        continue;
+                    }
 
                     // Record Attribution
                     LeadAttribution::create([

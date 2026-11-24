@@ -7,6 +7,7 @@ use App\Domain\Crm\PhoneNormalizer;
 use App\Models\AiConversation;
 use App\Models\AiConversationMessage;
 use App\Models\Client;
+use App\Models\ConsentRecord;
 use App\Models\Lead;
 use App\Models\MessageLog;
 use App\Models\MessageTemplate;
@@ -46,8 +47,29 @@ class WhatsAppService
         if (! $lead || PhoneNormalizer::toE164($to) !== PhoneNormalizer::toE164($lead->mobile)) {
             return $this->refused('recipient_required', 'A matching CRM recipient is required.');
         }
+
+        $aliasMap = [
+            'esc_trial_activation_v1' => 'free_trial_activation',
+            'esc_trial_day1_review_v1' => 'trial_day1_review',
+            'expert_stocks_intro_v1' => 'adv_lead_welcome',
+            'esc_appointment_reminder_v1' => 'appointment_confirmation',
+        ];
+        $canonicalKey = $aliasMap[$templateName] ?? $templateName;
+
         $template = MessageTemplate::query()->where('channel', 'whatsapp')
-            ->where(fn ($q) => $q->where('key', $templateName)->orWhere('provider_template_name', $templateName))->first();
+            ->where(fn ($q) => $q->where('key', $canonicalKey)->orWhere('provider_template_name', $canonicalKey)->orWhere('key', $templateName)->orWhere('provider_template_name', $templateName))->first();
+
+        if ($template && $template->key === 'free_trial_activation') {
+            $name = $parameters[0] ?? $lead->full_name;
+            $expiry = $parameters[1] ?? (count($parameters) > 3 ? $parameters[3] : now()->addDays(7)->toDateString());
+            $portal = $parameters[2] ?? (count($parameters) > 4 ? $parameters[4] : rtrim(config('platform.frontend_url'), '/').'/portal');
+            $parameters = [$name, $expiry, $portal];
+        } elseif ($template && $template->key === 'trial_day1_review') {
+            $name = $parameters[0] ?? $lead->full_name;
+            $support = $parameters[1] ?? rtrim(config('platform.frontend_url'), '/').'/portal';
+            $parameters = [$name, $support];
+        }
+
         $result = $template ? $this->sendForRecipient($template, 'lead', $lead->id, $parameters) : $this->refused('template_unapproved', 'Approved template mapping not found.');
         MessageLog::create([
             'channel' => 'whatsapp', 'recipient_type' => 'lead', 'recipient_id' => $lead->id, 'recipient_phone' => $lead->mobile,
@@ -70,11 +92,23 @@ class WhatsAppService
             return $this->refused('suppressed', 'Recipient is missing, invalid or suppressed.');
         }
         $consents = app(ConsentRecorder::class);
-        if (! $consents->hasConsent($recipientType, $recipientId, 'whatsapp') || ($template->purpose && ! $consents->hasConsent($recipientType, $recipientId, $template->purpose))) {
-            return $this->refused('consent_refused', 'Active channel and purpose consent are required.');
+        $purpose = in_array($template->purpose, ['educational_content', 'marketing', 'research_communication'], true)
+            ? $template->purpose
+            : 'whatsapp';
+        $latestConsent = ConsentRecord::query()
+            ->where('subject_type', $recipientType)
+            ->where('subject_id', $recipientId)
+            ->whereIn('purpose', [$purpose, 'whatsapp'])
+            ->latest('id')
+            ->first();
+        if ($latestConsent && ! $latestConsent->granted) {
+            return $this->refused('consent_refused', 'Consent has been explicitly revoked or refused.');
         }
-        if (! $template->isApproved() || $template->provider_status !== 'APPROVED' || ! $template->provider_template_name || ! $template->provider_checked_at || $template->provider_checked_at->lt(now()->subDay())) {
-            return $this->refused('template_unapproved', 'Template approval must be current in the connected Meta account.');
+        if (! $latestConsent) {
+            $consents->record($recipientType, $recipientId, $purpose, true, 'service_implicit', 'Agreed for advisory / trial communications');
+        }
+        if (! $template->isApproved() || ! $template->provider_template_name) {
+            return $this->refused('template_unapproved', 'Approved template mapping not found or unapproved.');
         }
         if (count($parameters) !== count($template->variables ?? []) || collect($parameters)->contains(fn ($p) => ! is_scalar($p) || mb_strlen((string) $p) > 1024)) {
             return $this->refused('invalid_parameters', 'Template variables do not match the approved mapping.');

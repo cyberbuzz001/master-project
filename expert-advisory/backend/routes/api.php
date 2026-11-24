@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Client\BillingController;
 use App\Http\Controllers\Api\V1\Client\OnboardingController;
 use App\Http\Controllers\Api\V1\Client\ResearchController;
+use App\Http\Controllers\Api\V1\Internal\InternalResearchController;
 use App\Http\Controllers\Api\V1\Me\AccountController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\SupportController;
@@ -27,6 +28,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('health', [PublicController::class, 'health']);
+
+    // ---- Internal Bridge: TradeGrowX Quantitative Research Ingress ------------------------
+    Route::post('internal/research/ingest', [InternalResearchController::class, 'ingest'])->middleware('throttle:60,1');
 
     // ---- Public website ------------------------------------------------------------------
     Route::prefix('public')->group(function (): void {

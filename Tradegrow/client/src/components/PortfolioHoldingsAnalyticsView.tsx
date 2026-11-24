@@ -188,7 +188,9 @@ export const PortfolioHoldingsAnalyticsView: React.FC<PortfolioHoldingsAnalytics
                 <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">Available Buying Power</span>
                 <Zap className="w-4 h-4 text-[var(--info)]" />
               </div>
-              <span className="text-xl font-black num-font text-[var(--gain)]">₹{buyingPower.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+              <span className={`text-xl font-black num-font ${buyingPower < 0 ? 'text-[var(--loss)]' : 'text-[var(--gain)]'}`}>
+                {buyingPower < 0 ? `-₹${Math.abs(buyingPower).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : `₹${buyingPower.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}
+              </span>
               <div className="text-[10px] text-[var(--text-muted)] mt-1 num-font">CASH MINUS BLOCKED MARGIN</div>
             </Card>
             <Card>

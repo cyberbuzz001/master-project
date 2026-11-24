@@ -123,7 +123,7 @@ final class AgreementService
             throw ApiException::unprocessable('UNKNOWN_METHOD', 'Unknown acceptance method.');
         }
 
-        if ($method !== 'portal' && $document === null) {
+        if (config('onboarding.agreements.require_signed_document', false) && $method !== 'portal' && $document === null) {
             throw ApiException::unprocessable('EVIDENCE_REQUIRED', 'Attach the signed copy when recording an offline acceptance.');
         }
 

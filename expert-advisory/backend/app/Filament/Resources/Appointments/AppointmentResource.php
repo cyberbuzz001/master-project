@@ -102,7 +102,7 @@ class AppointmentResource extends Resource
 
     public static function table(Table $table): Table
     {
-        $tz = config('platform.timezone_display');
+        $tz = config('platform.timezone_display') ?: 'Asia/Kolkata';
 
         return $table
             ->defaultSort('scheduled_start', 'asc')
@@ -114,17 +114,17 @@ class AppointmentResource extends Resource
                 TextColumn::make('lead.full_name')
                     ->label('Lead / Contact')
                     ->searchable()
-                    ->description(fn (Appointment $r) => $r->lead?->mobile ?? $r->client?->mobile),
+                    ->description(fn (Appointment $record): ?string => $record->lead?->mobile ?? $record->client?->mobile),
                 TextColumn::make('appointment_type')
                     ->label('Type')
                     ->badge()
                     ->color('info')
-                    ->formatStateUsing(fn (string $s) => match ($s) {
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
                         'advisory_intro' => 'Intro Call',
                         'demo_walkthrough' => 'Demo Walkthrough',
                         'portfolio_review' => 'Portfolio Review',
                         'kyc_closing' => 'KYC Closing',
-                        default => $s,
+                        default => (string) ($state ?? '—'),
                     }),
                 TextColumn::make('scheduled_start')
                     ->label('Scheduled Time')
@@ -135,7 +135,7 @@ class AppointmentResource extends Resource
                     ->placeholder('Unassigned'),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(fn (string $s) => match ($s) {
+                    ->color(fn (?string $state): string => match ($state) {
                         'completed' => 'success',
                         'confirmed' => 'primary',
                         'scheduled' => 'warning',
@@ -145,7 +145,7 @@ class AppointmentResource extends Resource
                     }),
                 TextColumn::make('meeting_link')
                     ->label('Link')
-                    ->url(fn (Appointment $r) => $r->meeting_link, true)
+                    ->url(fn (Appointment $record): ?string => $record->meeting_link ? (string) $record->meeting_link : null, true)
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -171,7 +171,7 @@ class AppointmentResource extends Resource
                     ->label('Mark Completed')
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->color('success')
-                    ->visible(fn (Appointment $r) => in_array($r->status, ['scheduled', 'confirmed']))
+                    ->visible(fn (Appointment $record) => in_array($record->status, ['scheduled', 'confirmed']))
                     ->action(function (Appointment $record) {
                         $record->update(['status' => 'completed']);
                         Notification::make()->title('Appointment marked as completed')->success()->send();

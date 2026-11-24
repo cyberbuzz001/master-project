@@ -14,6 +14,7 @@ use App\Models\LeadSource;
 use App\Models\LeadStatusHistory;
 use App\Models\User;
 use App\Models\Vendor;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 final class LeadIntakeService
@@ -55,26 +56,39 @@ final class LeadIntakeService
             $source = LeadSource::query()->where('code', $this->resolveSourceCode($data['form_key'] ?? null, $attribution, $vendor))->first();
             $segments = array_values(array_intersect($data['segments'] ?? [], ['equity', 'options', 'futures', 'commodity']));
 
-            $lead = Lead::create([
-                'full_name' => trim($data['full_name']),
-                'mobile' => $mobile,
-                'email' => $email,
-                'city' => $data['city'] ?? null,
-                'state' => $data['state'] ?? null,
-                'country' => $data['country'] ?? 'India',
-                'trading_experience' => $data['trading_experience'] ?? null,
-                'capital_range' => $data['capital_range'] ?? null,
-                'preferred_segments' => $segments,
-                'equity_interest' => in_array('equity', $segments, true),
-                'options_interest' => in_array('options', $segments, true) || in_array('futures', $segments, true),
-                'commodity_interest' => in_array('commodity', $segments, true),
-                'lead_source_id' => $source?->id,
-                'campaign_id' => $campaign?->id,
-                'vendor_id' => $vendor?->id ?? $campaign?->vendor_id,
-                'referral_code' => $attribution['referral_code'] ?? null,
-                'duplicate_of_lead_id' => null,
-                'message' => $data['message'] ?? null,
-            ]);
+            $fullName = filled($data['full_name'] ?? null) ? trim($data['full_name']) : 'Unnamed Lead';
+
+            try {
+                $lead = Lead::create([
+                    'full_name' => $fullName,
+                    'mobile' => $mobile,
+                    'email' => $email,
+                    'city' => $data['city'] ?? null,
+                    'state' => $data['state'] ?? null,
+                    'country' => $data['country'] ?? 'India',
+                    'trading_experience' => $data['trading_experience'] ?? null,
+                    'capital_range' => $data['capital_range'] ?? null,
+                    'preferred_segments' => $segments,
+                    'equity_interest' => in_array('equity', $segments, true),
+                    'options_interest' => in_array('options', $segments, true) || in_array('futures', $segments, true),
+                    'commodity_interest' => in_array('commodity', $segments, true),
+                    'lead_source_id' => $source?->id,
+                    'campaign_id' => $campaign?->id,
+                    'vendor_id' => $vendor?->id ?? $campaign?->vendor_id,
+                    'referral_code' => $attribution['referral_code'] ?? null,
+                    'duplicate_of_lead_id' => null,
+                    'message' => $data['message'] ?? null,
+                ]);
+            } catch (QueryException $e) {
+                // Handle concurrent duplicate submission race conditions gracefully
+                $existing = $this->findDuplicate($mobile, $email);
+                if ($existing !== null) {
+                    $this->audit->record('lead.duplicate_rejected', $existing, new: ['mobile_sha256' => $mobile === null ? null : hash('sha256', $mobile)], actorType: 'system');
+
+                    return $existing;
+                }
+                throw $e;
+            }
 
             LeadAttribution::create([
                 'lead_id' => $lead->id,
@@ -107,6 +121,9 @@ final class LeadIntakeService
             ]);
 
             $consents = $data['consents'] ?? [];
+            if (! isset($consents['data_processing'])) {
+                $consents['data_processing'] = true;
+            }
             foreach (self::CONSENT_TEXT as $purpose => $text) {
                 $this->consents->record(
                     'lead',

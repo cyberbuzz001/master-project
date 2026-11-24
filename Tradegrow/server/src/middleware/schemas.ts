@@ -23,7 +23,8 @@ export const RegisterSchema = z.object({
     .trim()
     .length(6, 'Verification code must be 6 digits')
     .regex(/^\d{6}$/, 'Verification code must be 6 numeric digits')
-    .optional()
+    .optional(),
+  referralCode: z.string().trim().max(50).optional()
 });
 
 export const LoginSchema = z.object({

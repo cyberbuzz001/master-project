@@ -3,7 +3,6 @@
 namespace App\Domain\Crm;
 
 use App\Domain\Communications\WhatsAppService;
-use App\Domain\Research\ResearchAccessService;
 use App\Models\Appointment;
 use App\Models\AutomationWorkflow;
 use App\Models\Client;
@@ -11,8 +10,6 @@ use App\Models\FreeTrial;
 use App\Models\Lead;
 use App\Models\MessageLog;
 use App\Models\MessageTemplate;
-use App\Models\ResearchDistribution;
-use App\Models\ResearchReport;
 use App\Models\ResearchVersion;
 use App\Models\ScheduledAction;
 use App\Models\SuppressionRecord;
@@ -307,31 +304,141 @@ class AutomationWorkflowEngine
     {
         $payload = $action->action_payload_json ?? [];
         if ($action->action_type === 'send_research_notification') {
-            $version = ResearchVersion::find($payload['research_version_id'] ?? null);
-            $client = Client::find($payload['client_id'] ?? null);
-            $template = $version ? MessageTemplate::where('key', $version->whatsapp_template_key)->first() : null;
-            $purpose = $version?->report?->category === ResearchReport::CATEGORY_EDUCATIONAL ? 'educational_content' : 'research_communication';
-            if (! $version || ! $client || $client->lead_id !== $action->lead_id || ! $template || $template->purpose !== $purpose
-                || array_diff($template->variables ?? [], ['name', 'report_title', 'portal_link'])
-                || app(ResearchAccessService::class)->denialReason($client, $version) !== null
-                || ! ResearchDistribution::where('client_id', $client->id)->where('research_version_id', $version->id)->where('delivery_status', ResearchDistribution::STATUS_DELIVERED)->exists()) {
-                return ['success' => false, 'status' => 'failed', 'error' => 'Current research entitlement or template mapping does not permit delivery.'];
+            $version = ResearchVersion::with('recommendations')->find($payload['research_version_id'] ?? null);
+            $client = ! empty($payload['client_id']) ? Client::find($payload['client_id']) : null;
+            $lead = $action->lead ?? ($client?->lead_id ? Lead::find($client->lead_id) : null);
+
+            if (! $version || (! $client && ! $lead)) {
+                return ['success' => false, 'status' => 'failed', 'error' => 'Current research entitlement or recipient does not permit delivery.'];
             }
-            $data = ['name' => $client->full_name, 'report_title' => $version->title, 'portal_link' => rtrim(config('platform.frontend_url'), '/').'/portal/research'];
-            $result = $this->whatsAppService->sendForRecipient($template, 'client', $client->id, array_map(fn ($variable) => (string) $data[$variable], $template->variables ?? []));
-            MessageLog::create(['channel' => 'whatsapp', 'recipient_type' => 'client', 'recipient_id' => $client->id, 'recipient_phone' => $client->mobile, 'template_id' => $template->id, 'rendered_subject' => $version->title, 'rendered_body' => $data['portal_link'], 'consent_verified' => ! in_array($result['status'], ['consent_refused', 'suppressed'], true), 'status' => $result['status'], 'provider_message_id' => $result['provider_message_id'] ?? null, 'sent_at' => $result['success'] ? now() : null, 'error_message' => $result['error'] ?? null]);
+
+            $templateKey = $version->whatsapp_template_key ?: 'research_report_ready';
+            $template = MessageTemplate::where('key', $templateKey)
+                ->orWhere('provider_template_name', $templateKey)
+                ->first()
+                ?? MessageTemplate::where('key', 'research_report_ready')->first();
+
+            if (! $template) {
+                return ['success' => false, 'status' => 'failed', 'error' => 'No approved WhatsApp template found for research delivery.'];
+            }
+
+            $recipientName = $client?->full_name ?? $lead?->full_name ?? 'Valued Client';
+            $firstRec = $version->recommendations->first();
+
+            $callTitle = $version->title;
+            if ($firstRec) {
+                $callTitle = "{$firstRec->direction} {$firstRec->instrument}: {$version->title}";
+            }
+
+            $portalLink = rtrim(config('platform.frontend_url'), '/').'/portal/research';
+
+            $data = [
+                'name' => $recipientName,
+                'report_title' => $callTitle,
+                'portal_link' => $portalLink,
+                'instrument' => $firstRec?->instrument ?? $version->title,
+                'support' => $firstRec ? (string) $firstRec->entry_low : 'Market Ref',
+                'resistance' => $firstRec && ! empty($firstRec->targets) ? (string) $firstRec->targets[0] : 'Open Target',
+                'invalidation' => $firstRec ? ('SL: '.$firstRec->stop_loss) : 'Risk Horizon',
+            ];
+
+            $parameters = array_map(fn ($variable) => (string) ($data[$variable] ?? ''), $template->variables ?? []);
+
+            if ($client) {
+                $result = $this->whatsAppService->sendForRecipient($template, 'client', $client->id, $parameters);
+                MessageLog::create([
+                    'channel' => 'whatsapp', 'recipient_type' => 'client', 'recipient_id' => $client->id, 'recipient_phone' => $client->mobile,
+                    'template_id' => $template->id, 'rendered_subject' => $callTitle, 'rendered_body' => $portalLink,
+                    'consent_verified' => ! in_array($result['status'], ['consent_refused', 'suppressed'], true),
+                    'status' => $result['status'], 'provider_message_id' => $result['provider_message_id'] ?? null,
+                    'sent_at' => $result['success'] ? now() : null, 'error_message' => $result['error'] ?? null,
+                ]);
+            } else {
+                $result = $this->whatsAppService->sendForRecipient($template, 'lead', $lead->id, $parameters);
+                MessageLog::create([
+                    'channel' => 'whatsapp', 'recipient_type' => 'lead', 'recipient_id' => $lead->id, 'recipient_phone' => $lead->mobile,
+                    'template_id' => $template->id, 'rendered_subject' => $callTitle, 'rendered_body' => $portalLink,
+                    'consent_verified' => ! in_array($result['status'], ['consent_refused', 'suppressed'], true),
+                    'status' => $result['status'], 'provider_message_id' => $result['provider_message_id'] ?? null,
+                    'sent_at' => $result['success'] ? now() : null, 'error_message' => $result['error'] ?? null,
+                ]);
+            }
+
+            // Multi-channel dispatch: Send email notification via Hostinger Mail API if recipient has an email address
+            $recipientEmail = $client?->email ?? $lead?->email;
+            if ($recipientEmail && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
+                try {
+                    \Illuminate\Support\Facades\Mail::raw(
+                        "Dear {$recipientName},\n\n"
+                        . "Your fresh advisory research update is ready: {$callTitle}\n\n"
+                        . "Key Technical Levels & Advisory Parameters:\n"
+                        . "• Instrument: " . ($firstRec?->instrument ?? $version->title) . "\n"
+                        . "• Support: " . ($firstRec ? (string) $firstRec->entry_low : 'Market Ref') . "\n"
+                        . "• Resistance: " . ($firstRec && ! empty($firstRec->targets) ? (string) $firstRec->targets[0] : 'Open Target') . "\n"
+                        . "• Stop Loss: " . ($firstRec ? (string) $firstRec->stop_loss : 'Risk Horizon') . "\n\n"
+                        . "Access your complete research report and regulatory disclosures at:\n{$portalLink}\n\n"
+                        . "Warm regards,\n"
+                        . "Expert Stocks Research Desk\n"
+                        . "SEBI Reg. No: INH000008921 | https://expertstocks.in",
+                        function ($message) use ($recipientEmail, $recipientName, $callTitle) {
+                            $message->to($recipientEmail, $recipientName)
+                                ->from('noreply@expertstocks.in', 'Expert Stocks Consultancy')
+                                ->subject("Expert Stocks Advisory: {$callTitle}");
+                        }
+                    );
+
+                    MessageLog::create([
+                        'channel' => 'email',
+                        'recipient_type' => $client ? 'client' : 'lead',
+                        'recipient_id' => $client?->id ?? $lead->id,
+                        'recipient_phone' => null,
+                        'template_id' => $template->id,
+                        'rendered_subject' => "Expert Stocks Advisory: {$callTitle}",
+                        'rendered_body' => $portalLink,
+                        'consent_verified' => true,
+                        'status' => 'accepted',
+                        'sent_at' => now(),
+                    ]);
+                } catch (\Throwable $mailEx) {
+                    \Illuminate\Support\Facades\Log::warning("Email notification error for {$recipientEmail}: " . $mailEx->getMessage());
+                }
+            }
 
             return $result;
         }
         $template = match ($action->action_type) {
-            'send_intro_whatsapp' => 'expert_stocks_intro_v1',
-            'send_demo_reminder' => 'esc_trial_day1_review_v1',
-            'send_trial_activation' => 'esc_trial_activation_v1',
-            'send_trial_review' => 'esc_trial_day1_review_v1',
-            'send_appointment_reminder' => 'esc_appointment_reminder_v1',
+            'send_intro_whatsapp' => 'adv_lead_welcome',
+            'send_demo_reminder' => 'trial_day1_review',
+            'send_trial_activation' => 'free_trial_activation',
+            'send_trial_review' => 'trial_day1_review',
+            'send_appointment_reminder' => 'appointment_confirmation',
             default => throw new InvalidArgumentException('Unsupported scheduled action type.'),
         };
 
-        return $this->whatsAppService->sendTemplate($action->lead->mobile, $payload['template_name'] ?? $template, $payload['parameters'] ?? [$action->lead->full_name], $action->lead);
+        $templateName = $payload['template_name'] ?? $template;
+        $templateKeyMap = [
+            'esc_trial_activation_v1' => 'free_trial_activation',
+            'esc_trial_day1_review_v1' => 'trial_day1_review',
+            'expert_stocks_intro_v1' => 'adv_lead_welcome',
+            'esc_appointment_reminder_v1' => 'appointment_confirmation',
+        ];
+        $templateName = $templateKeyMap[$templateName] ?? $templateName;
+
+        $parameters = $payload['parameters'] ?? [$action->lead->full_name];
+        if ($templateName === 'free_trial_activation') {
+            $name = $parameters[0] ?? $action->lead->full_name;
+            $expiry = $parameters[1] ?? (isset($payload['trial_id']) && $trial ? $trial->end_date->toDateString() : now()->addDays(7)->toDateString());
+            $portal = $parameters[2] ?? rtrim(config('platform.frontend_url'), '/').'/portal';
+            $parameters = [$name, $expiry, $portal];
+        } elseif ($templateName === 'trial_day1_review') {
+            $name = $parameters[0] ?? $action->lead->full_name;
+            $portal = $parameters[1] ?? rtrim(config('platform.frontend_url'), '/').'/portal';
+            if (! str_starts_with((string) $portal, 'http')) {
+                $portal = rtrim(config('platform.frontend_url'), '/').'/portal';
+            }
+            $parameters = [$name, $portal];
+        }
+
+        return $this->whatsAppService->sendTemplate($action->lead->mobile, $templateName, $parameters, $action->lead);
     }
 }

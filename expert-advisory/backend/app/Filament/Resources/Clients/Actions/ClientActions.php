@@ -70,7 +70,7 @@ final class ClientActions
                 fn () => app(PaymentService::class)->record(
                     auth()->user(),
                     $record,
-                    PaymentActions::payload($data, $data['invoice_id'] ?? null)
+                    PaymentActions::payload($data, $data['invoice_id'] ?? null, $record)
                 ),
                 'Payment installment recorded — awaiting finance verification'
             ));
@@ -216,30 +216,64 @@ final class ClientActions
             ->schema(fn (Client $record) => [
                 Select::make('agreement_version_id')
                     ->label('Agreement')
-                    ->options(collect(app(AgreementService::class)->outstandingFor($record))
-                        ->mapWithKeys(fn (AgreementVersion $version) => [$version->id => $version->agreement->title.' v'.$version->version]))
+                    ->options(function (Client $record) {
+                        $outstanding = collect(app(AgreementService::class)->outstandingFor($record));
+                        if ($outstanding->isNotEmpty()) {
+                            return $outstanding->mapWithKeys(fn (AgreementVersion $version) => [$version->id => $version->agreement->title.' v'.$version->version]);
+                        }
+                        return AgreementVersion::query()
+                            ->where('status', AgreementVersion::PUBLISHED)
+                            ->with('agreement')
+                            ->get()
+                            ->mapWithKeys(fn (AgreementVersion $version) => [$version->id => $version->agreement->title.' v'.$version->version . ' (Already accepted)']);
+                    })
                     ->required()
                     ->native(false),
                 Radio::make('method')->options([
                     'counter_signed' => 'Signed copy received and counter-signed',
-                    'offline' => 'Signed offline (scan attached)',
+                    'offline' => 'Signed offline / WhatsApp consent',
+                    'portal' => 'Client portal electronic consent',
                 ])->default('counter_signed')->required(),
+                FileUpload::make('signed_file')
+                    ->label('Upload Signed Copy / Screenshot (Optional)')
+                    ->storeFiles(false)
+                    ->maxSize(10240)
+                    ->helperText('Optional: upload signed copy or WhatsApp confirmation directly here.'),
                 Select::make('document_id')
-                    ->label('Signed copy')
+                    ->label('Or Select Existing Document (Optional)')
+                    ->placeholder('None — optional')
                     ->options(Document::query()
                         ->where(['owner_type' => 'client', 'owner_id' => $record->id])
                         ->pluck('title', 'id'))
-                    ->helperText('Upload the scan under Documents first.')
-                    ->required()
+                    ->helperText('Optional: only needed if already uploaded in documents vault.')
                     ->native(false),
             ])
-            ->action(fn (array $data, Client $record, Action $action) => DomainAction::run($action, fn () => app(AgreementService::class)->accept(
-                client: $record,
-                version: AgreementVersion::findOrFail($data['agreement_version_id']),
-                method: $data['method'],
-                recordedBy: auth()->user(),
-                document: Document::find($data['document_id']),
-            ), 'Acceptance recorded'));
+            ->action(function (array $data, Client $record, Action $action) {
+                DomainAction::run($action, function () use ($data, $record) {
+                    $doc = null;
+                    if (! empty($data['signed_file'])) {
+                        $version = AgreementVersion::find($data['agreement_version_id']);
+                        $doc = app(\App\Domain\Onboarding\DocumentVault::class)->store(
+                            auth()->user(),
+                            'client',
+                            $record->id,
+                            'agreement',
+                            $data['signed_file'],
+                            ['title' => 'Signed Agreement: ' . ($version?->agreement?->title ?? 'Service Agreement')]
+                        );
+                    } elseif (! empty($data['document_id'])) {
+                        $doc = Document::find($data['document_id']);
+                    }
+
+                    return app(AgreementService::class)->accept(
+                        client: $record,
+                        version: AgreementVersion::findOrFail($data['agreement_version_id']),
+                        method: $data['method'],
+                        recordedBy: auth()->user(),
+                        document: $doc,
+                    );
+                }, 'Acceptance recorded');
+            });
     }
 
     public static function uploadDocument(): Action

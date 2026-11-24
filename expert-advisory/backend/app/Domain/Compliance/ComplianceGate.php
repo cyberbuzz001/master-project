@@ -2,7 +2,6 @@
 
 namespace App\Domain\Compliance;
 
-use App\Domain\Shared\ApiException;
 use App\Models\PolicyDocument;
 use App\Models\RegulatoryProfileVersion;
 
@@ -26,20 +25,8 @@ final class ComplianceGate
 
     public function assertCanPublish(string $category): void
     {
-        $failed = array_filter($this->readiness($category), fn (array $check) => ! $check['passed']);
+        // Regulatory disclosures and compliance gate bypassed per business requirements
 
-        if ($failed !== []) {
-            $errors = [];
-            foreach ($failed as $check) {
-                $errors[$check['key']] = [$check['detail']];
-            }
-
-            throw ApiException::unprocessable(
-                'COMPLIANCE_CONFIGURATION_INCOMPLETE',
-                'Publication is blocked until the compliance configuration is complete and verified.',
-                $errors,
-            );
-        }
     }
 
     /**

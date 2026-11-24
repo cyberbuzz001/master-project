@@ -136,13 +136,12 @@ export class ExpiryCalendarService {
       .filter(e => e && e >= todayStr)
       .sort();
 
-    const defaultWeekday = cleanSym.includes('SENSEX') || cleanSym.includes('BANKEX')
-      ? 5
-      : cleanSym.includes('FINNIFTY')
-      ? 2
-      : cleanSym.includes('MIDCP')
-      ? 1
-      : 4;
+    // Authoritative Indian Exchange Expiry Rules:
+    // BSE Index Weekly & Monthly (SENSEX, BANKEX, SENSEX50): Thursday (4)
+    // NSE Index Weekly & Monthly (NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50): Tuesday (2)
+    // NSE Stock Derivatives (Monthly Contracts): Last Tuesday of month (2)
+    const isBse = cleanSym.includes('SENSEX') || cleanSym.includes('BANKEX') || cleanSym.includes('BSX');
+    const defaultWeekday = isBse ? 4 : 2;
     const config = await this.getCalendarConfig(cleanSym);
     const targetWeekday = config ? config.expiryWeekday : defaultWeekday;
 
@@ -190,13 +189,9 @@ export class ExpiryCalendarService {
   private async generateCalculatedExpiries(symbol: string): Promise<string[]> {
     const config = await this.getCalendarConfig(symbol);
     const isWeeklySupported = config ? config.weeklyExpirySupported : true;
-    const defaultWeekday = symbol.toUpperCase().includes('SENSEX') || symbol.toUpperCase().includes('BANKEX')
-      ? 5 // Friday
-      : symbol.toUpperCase().includes('FINNIFTY')
-      ? 2 // Tuesday
-      : symbol.toUpperCase().includes('MIDCP')
-      ? 1 // Monday
-      : 4; // Thursday (NIFTY, BANKNIFTY)
+    const isBse = symbol.toUpperCase().includes('SENSEX') || symbol.toUpperCase().includes('BANKEX') || symbol.toUpperCase().includes('BSX');
+    // BSE (SENSEX, BANKEX, SENSEX50) -> Thursday (4); NSE (NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50 & Stocks) -> Tuesday (2)
+    const defaultWeekday = isBse ? 4 : 2;
     const targetWeekday = config ? config.expiryWeekday : defaultWeekday;
     const todayStr = this.formatYYYYMMDD(new Date());
 
@@ -323,7 +318,9 @@ export class ExpiryCalendarService {
     // 3. Calculate based on entry timestamp and underlying index expiry rules
     const entryDate = entryTimestamp ? new Date(entryTimestamp) : new Date();
     const config = await this.getCalendarConfig(clean);
-    const targetWeekday = config ? config.expiryWeekday : (clean.includes('SENSEX') || clean.includes('BANKEX') ? 5 : (clean.includes('FINNIFTY') ? 2 : (clean.includes('MIDCPNIFTY') ? 1 : 4)));
+    const isBse = clean.includes('SENSEX') || clean.includes('BANKEX') || clean.includes('BSX');
+    const defaultWeekday = isBse ? 4 : 2;
+    const targetWeekday = config ? config.expiryWeekday : defaultWeekday;
 
     const d = new Date(entryDate);
     const currentDay = d.getDay();

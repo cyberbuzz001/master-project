@@ -108,21 +108,22 @@ class TrialLifecycleService
                 if ($trial->status !== 'approved' || ! $trial->lead || ! $trial->approver?->isActive() || ! $trial->approver->can('leads.assign') || ! $trial->approver->can('view', $trial->lead)) {
                     return;
                 }
-                $first = $this->firstSession($trial->start_date->toDateString(), $trial->trial_type);
-                if (! $first->isSameDay($now) || $now->lt($first) || in_array($trial->lead->status, ['DND', 'PAID', 'CONVERTED'], true)) {
+                if ($trial->start_date->toDateString() > $now->toDateString() || in_array($trial->lead->status, ['DND', 'PAID', 'CONVERTED'], true)) {
                     return;
                 }
                 $trial->update(['status' => 'active']);
                 $trial->lead->update(['status' => 'FREE_TRIAL']);
+                $first = $trial->start_date->copy()->setTimezone('Asia/Kolkata');
                 $review = $first->copy()->setTimeFromTimeString(config('crm.sessions.'.$trial->trial_type.'.review', '15:45'));
                 $trial->update(['interim_checkin_date' => $review->toDateString(), 'review_meeting_date' => $review->toDateString()]);
                 $common = ['trial_id' => $trial->id];
                 $this->engine->scheduleAction($trial->lead, null, 'send_trial_activation', [
-                    ...$common, 'template_name' => 'esc_trial_activation_v1', 'parameters' => [$trial->lead->full_name, $trial->trial_type, $trial->start_date->toDateString(), $trial->end_date->toDateString(), rtrim(config('platform.frontend_url'), '/').'/portal'],
+                    ...$common, 'template_name' => 'free_trial_activation', 'parameters' => [$trial->lead->full_name, $trial->end_date->toDateString(), rtrim(config('platform.frontend_url'), '/').'/portal'],
                 ]);
+                $delayMinutes = max(0, (int) ceil(Carbon::now('Asia/Kolkata')->diffInMinutes($review, false)));
                 $this->engine->scheduleAction($trial->lead, null, 'send_trial_review', [
-                    ...$common, 'template_name' => 'esc_trial_day1_review_v1', 'parameters' => [$trial->lead->full_name, $trial->trial_code],
-                ], max(0, (int) ceil(now()->diffInMinutes($review, false))));
+                    ...$common, 'template_name' => 'trial_day1_review', 'parameters' => [$trial->lead->full_name, rtrim(config('platform.frontend_url'), '/').'/portal'],
+                ], $delayMinutes);
                 Task::firstOrCreate(['taskable_type' => FreeTrial::class, 'taskable_id' => $trial->id, 'title' => 'Review trial '.$trial->trial_code],
                     ['assignee_employee_id' => $trial->employee_id, 'created_by' => $trial->approved_by, 'description' => 'Review first-session experience and respond to client feedback.', 'priority' => 'normal', 'status' => 'open', 'due_at' => $review]);
                 $this->audit->record('trial.activated', $trial, actor: $trial->approver);

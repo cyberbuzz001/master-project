@@ -37,6 +37,13 @@ return [
 
     'mailers' => [
 
+        'hostinger' => [
+            'transport' => 'hostinger',
+            'token' => env('HOSTINGER_MAIL_API_TOKEN'),
+            'noreply_mailbox_id' => env('HOSTINGER_MAIL_NOREPLY_MAILBOX_ID', 'ACcddb3592086bbc69279c0a455288'),
+            'support_mailbox_id' => env('HOSTINGER_MAIL_SUPPORT_MAILBOX_ID', 'AC64ef67d3389f7859cf1511b80867'),
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),

@@ -35,9 +35,9 @@ class LeadImporter extends Importer
         return [
             ImportColumn::make('full_name')
                 ->label('Full name')
-                ->requiredMapping()
                 ->guess(['name', 'customer name', 'client name'])
-                ->rules(['required', 'string', 'min:2', 'max:120'])
+                ->castStateUsing(fn (?string $state): string => filled($state) ? trim($state) : 'Unnamed Lead')
+                ->rules(['nullable', 'string', 'max:120'])
                 ->example('Ravi Kumar'),
             ImportColumn::make('mobile')
                 ->requiredMapping()
@@ -103,12 +103,21 @@ class LeadImporter extends Importer
         ];
     }
 
-    public function resolveRecord(): Lead
+    public function resolveRecord(): ?Lead
     {
         $vendorId = $this->options['vendor_id'] ?? null;
 
         if ($vendorId !== null && blank(Vendor::query()->whereKey($vendorId)->value('consent_basis'))) {
             throw new RowImportFailedException('The selected vendor has no recorded consent basis. Update the vendor before importing its leads.');
+        }
+
+        $rawMobile = $this->data['mobile'] ?? null;
+        $mobile = PhoneNormalizer::toE164(is_string($rawMobile) ? $rawMobile : null);
+        if ($mobile !== null) {
+            $existing = Lead::query()->where('mobile', $mobile)->first();
+            if ($existing !== null) {
+                return $existing;
+            }
         }
 
         return new Lead;
@@ -118,6 +127,23 @@ class LeadImporter extends Importer
     {
         /** @var Lead $lead */
         $lead = $this->record;
+
+        if ($lead->exists) {
+            // Existing record: enrich empty fields only, never duplicate or crash
+            $name = trim((string) ($this->data['full_name'] ?? ''));
+            if ($lead->full_name === 'Unnamed Lead' && $name !== '' && $name !== 'Unnamed Lead') {
+                $lead->full_name = $name;
+            }
+            if (empty($lead->city) && ! empty($this->data['city'])) {
+                $lead->city = trim((string) $this->data['city']);
+            }
+            if (empty($lead->email) && ! empty($this->data['email'])) {
+                $lead->email = mb_strtolower(trim((string) $this->data['email']));
+            }
+
+            return;
+        }
+
         $vendorId = $this->options['vendor_id'] ?? null;
         $campaignId = $this->options['campaign_id'] ?? null;
         $segments = $lead->preferred_segments ?? [];

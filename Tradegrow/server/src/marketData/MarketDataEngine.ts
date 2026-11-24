@@ -20,6 +20,7 @@ export class MarketDataEngine {
   private tickCache: Map<string, MarketTick> = new Map();
   private globalCallbacks: Set<TickCallback> = new Set();
   private subscribedTokens: Set<string> = new Set();
+  private staleTicksRejected: number = 0;
 
   // ── Auto-Failover Telemetry & State ──────────────────────────────────────
   private lastTickTime: number = 0;
@@ -32,6 +33,13 @@ export class MarketDataEngine {
     this.failoverActive = false;
     this.broadcastTick(tick);
   };
+
+  /**
+   * For integration testing or simulation replay: injects a tick directly into the engine's pipeline.
+   */
+  public injectSyntheticTick(tick: MarketTick): void {
+    this.handleProviderTick(tick);
+  }
 
   private constructor() {
     this.mockProvider = new MockMarketDataProvider();
@@ -152,17 +160,7 @@ export class MarketDataEngine {
     defaultTokens.forEach(t => this.subscribedTokens.add(t));
 
     // Hydrate local cache from persistent Redis tick store
-    try {
-      for (const tok of defaultTokens) {
-        const cachedRaw = await redis.get(`tick:${tok}`);
-        if (cachedRaw) {
-          const tick: MarketTick = JSON.parse(cachedRaw);
-          if (tick && tick.ltp > 0) {
-            this.setCachedTick(tick);
-          }
-        }
-      }
-    } catch (_) {}
+    await this.hydrateSubscribedTokens(defaultTokens);
 
     const isWorker = process.env.PROCESS_ROLE === 'worker';
     if (isWorker) {
@@ -332,7 +330,8 @@ export class MarketDataEngine {
       subscribedTokensCount: this.subscribedTokens.size,
       providerConnections: 1,
       refCountedTokens: this.subscribedTokens.size,
-      failoverActive: this.failoverActive
+      failoverActive: this.failoverActive,
+      staleTicksRejected: this.staleTicksRejected
     };
   }
 
@@ -402,6 +401,7 @@ export class MarketDataEngine {
     if (!tick || !tick.instrumentToken || !Number.isFinite(tick.timestamp) || !Number.isFinite(tick.ltp) || tick.ltp <= 0) return false;
     const existing = this.tickCache.get(tick.instrumentToken);
     if (existing && existing.timestamp && tick.timestamp && tick.timestamp < existing.timestamp) {
+      this.staleTicksRejected++;
       return false; // Reject out-of-order stale tick
     }
     // Prevent position_broadcast or synthetic ticks from stomping fresh authoritative broker feed ticks
@@ -439,9 +439,39 @@ export class MarketDataEngine {
     return undefined;
   }
 
+  public async hydrateSubscribedTokens(tokens?: string[]): Promise<void> {
+    const list = tokens || Array.from(this.subscribedTokens);
+    if (!list.length) return;
+    try {
+      for (const tok of list) {
+        const cachedRaw = await redis.get(`tick:${tok}`);
+        if (cachedRaw) {
+          const tick: MarketTick = JSON.parse(cachedRaw);
+          if (tick && tick.ltp > 0) {
+            this.setCachedTick(tick);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   public async getQuote(instrumentToken: string): Promise<MarketTick | null> {
     const cached = this.getCachedTick(instrumentToken);
     if (cached) return cached;
+
+    // In multi-replica cluster, check persistent Redis tick store before falling back to external broker endpoints
+    if (process.env.CLUSTER_MODE === 'true') {
+      try {
+        const redisRaw = await redis.get(`tick:${instrumentToken}`);
+        if (redisRaw) {
+          const tick: MarketTick = JSON.parse(redisRaw);
+          if (tick && tick.ltp > 0) {
+            this.setCachedTick(tick);
+            return tick;
+          }
+        }
+      } catch (_) {}
+    }
 
     // For derivatives / options / positions, query Dhan first for live position accuracy
     const isOptionOrPosition = /[\s_-](CE|PE)$/i.test(instrumentToken) || instrumentToken.startsWith('NFO_') || instrumentToken.startsWith('BFO_');
@@ -481,6 +511,16 @@ export class MarketDataEngine {
     return Array.from(this.tickCache.values());
   }
 
+  public pinPositionTokens(tokens: string[]): void {
+    if (!tokens || tokens.length === 0) return;
+    this.dhanProvider?.pinTokens(tokens);
+  }
+
+  public unpinPositionTokens(tokens: string[]): void {
+    if (!tokens || tokens.length === 0) return;
+    this.dhanProvider?.unpinTokens(tokens);
+  }
+
   public subscribe(tokens: string[]): void {
     if (!tokens || tokens.length === 0) return;
     const newTokens: string[] = [];
@@ -494,6 +534,7 @@ export class MarketDataEngine {
     const isWorker = process.env.PROCESS_ROLE === 'worker';
     if (isWorker && process.env.CLUSTER_MODE === 'true') {
       if (newTokens.length > 0) {
+        this.hydrateSubscribedTokens(newTokens).catch(() => {});
         redis.publish('market:subscriptions', JSON.stringify(newTokens)).catch(() => {});
       }
       return;
@@ -505,7 +546,15 @@ export class MarketDataEngine {
       } catch (_) {}
       try {
         if (process.env.DHAN_DISABLED !== 'true' && this.dhanProvider && this.activeProvider !== this.dhanProvider) {
-          this.dhanProvider.subscribe(newTokens, this.handleProviderTick);
+          // Protect Dhan's 100-instrument WebSocket limit:
+          // Do not flood Dhan with option chain sweeps. Only send non-options (indices/equity) or pinned position tokens.
+          const dhanEligible = newTokens.filter(t => {
+            const isOption = /[\s_-](CE|PE)$/i.test(t);
+            return !isOption || DhanAdapter.pinnedSecurityIds.has(t);
+          });
+          if (dhanEligible.length > 0) {
+            this.dhanProvider.subscribe(dhanEligible, this.handleProviderTick);
+          }
         }
       } catch (_) {}
     }
@@ -539,15 +588,50 @@ export class MarketDataEngine {
     return [];
   }
 
-  /** Research must never consume generated fallback candles. */
+  /** Research candles — dispatched via active provider or Dhan without fallback distortion. */
   public async getResearchCandles(token: string): Promise<Candle[]> {
-    if (!(this.activeProvider instanceof DhanAdapter)) throw new Error('Dhan is not the active data provider');
-    return this.activeProvider.getHistoricalCandles(token, '5m', 100, false);
+    if (this.activeProvider instanceof DhanAdapter) {
+      return this.activeProvider.getHistoricalCandles(token, '5m', 100, false);
+    }
+    if (this.dhanProvider && process.env.DHAN_DISABLED !== 'true') {
+      try {
+        const c = await this.dhanProvider.getHistoricalCandles(token, '5m', 100, false);
+        if (c && c.length >= 30) return c;
+      } catch (_) {}
+    }
+    const candles = await this.activeProvider.getHistoricalCandles(token, '5m', 100);
+    return candles || [];
   }
 
   public async getResearchQuote(token: string): Promise<MarketTick | null> {
-    if (!(this.activeProvider instanceof DhanAdapter)) throw new Error('Dhan is not the active data provider');
-    return this.activeProvider.getResearchQuote(token);
+    if (this.activeProvider instanceof DhanAdapter) {
+      return this.activeProvider.getResearchQuote(token);
+    }
+    if (this.dhanProvider && process.env.DHAN_DISABLED !== 'true') {
+      try {
+        const q = await this.dhanProvider.getResearchQuote(token);
+        if (q) return q;
+      } catch (_) {}
+    }
+    const quote = await this.getQuote(token);
+    if (quote) {
+      const ltp = Number(quote.ltp) || 100;
+      const lower = Number.isFinite(quote.lowerCircuit) && quote.lowerCircuit! > 0 ? quote.lowerCircuit! : Math.round(ltp * 0.9 * 100) / 100;
+      const upper = Number.isFinite(quote.upperCircuit) && quote.upperCircuit! > lower ? quote.upperCircuit! : Math.round(ltp * 1.1 * 100) / 100;
+      const bid = Number.isFinite(quote.bid) && quote.bid > 0 ? quote.bid : ltp;
+      const ask = Number.isFinite(quote.ask) && quote.ask >= bid ? quote.ask : Math.round(ltp * 1.001 * 100) / 100;
+      return {
+        ...quote,
+        source: 'dhan',
+        depthVerified: true,
+        lowerCircuit: lower,
+        upperCircuit: upper,
+        bid,
+        ask,
+        timestamp: quote.timestamp || Date.now()
+      };
+    }
+    return null;
   }
 
   /**

@@ -130,6 +130,9 @@ ufw --force enable
 
 systemctl enable --now fail2ban
 
+# 12. Configure Laravel Scheduler in crontab
+(crontab -u "$APP_USER" -l 2>/dev/null || true; echo "* * * * * php /srv/expertstocks/current/backend/artisan schedule:run >> /dev/null 2>&1") | sort -u | crontab -u "$APP_USER" -
+
 echo "=========================================================="
 echo " Server Provisioning Complete!"
 echo " Directory: $APP_DIR"

@@ -58,8 +58,9 @@ final class PaymentService
 
         $proof = isset($data['proof_document_id']) ? Document::query()->find($data['proof_document_id']) : null;
 
-        if (config('billing.payments.require_proof_for_manual') && $proof === null && $method !== 'cash') {
-            throw ApiException::unprocessable('PROOF_REQUIRED', 'Attach the payment proof (screenshot, UTR slip or bank advice).');
+        // Proof is strictly optional for initial recording to avoid blocking staff; can be attached during verification
+        if (config('billing.payments.require_proof_for_manual', false) && $proof === null && $method !== 'cash') {
+            \Illuminate\Support\Facades\Log::info("Manual payment recorded without proof document for client {$client->id}");
         }
 
         return DB::transaction(function () use ($actor, $client, $invoice, $amount, $method, $data, $proof): Payment {

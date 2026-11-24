@@ -16,6 +16,7 @@ use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -171,13 +172,19 @@ final class PaymentActions
             TextInput::make('amount_rupees')->label('Amount received (₹)')->numeric()->minValue(1)->required(),
             TextInput::make('reference')->label('UTR / reference')->maxLength(128),
             DateTimePicker::make('received_at')->label('Received at')->seconds(false)->timezone(config('platform.timezone_display'))->required(),
+            FileUpload::make('proof_file')
+                ->label('Attach Payment Proof / Screenshot (Optional)')
+                ->storeFiles(false)
+                ->maxSize(10240)
+                ->helperText('Optional: attach screenshot or bank advice directly here.'),
             Select::make('proof_document_id')
-                ->label('Proof')
+                ->label('Or Select Document Vault File (Optional)')
+                ->placeholder('None — optional')
                 ->options(Document::query()
                     ->where(['owner_type' => 'client', 'owner_id' => $client->id])
                     ->orderByDesc('id')
                     ->pluck('title', 'id'))
-                ->helperText('Upload the screenshot or bank advice under the client\'s documents first. Cash does not need proof.')
+                ->helperText('Optional: only needed if already stored in the client\'s documents vault.')
                 ->native(false),
         ];
     }
@@ -185,15 +192,32 @@ final class PaymentActions
     /**
      * @return array<string, mixed>
      */
-    public static function payload(array $data, ?int $invoiceId = null): array
+    public static function payload(array $data, ?int $invoiceId = null, ?Client $client = null): array
     {
+        $proofDocId = $data['proof_document_id'] ?? null;
+        if (! empty($data['proof_file']) && $client !== null) {
+            try {
+                $doc = app(DocumentVault::class)->store(
+                    auth()->user(),
+                    'client',
+                    $client->id,
+                    'receipt',
+                    $data['proof_file'],
+                    ['title' => 'Payment Proof: ' . ($data['reference'] ?? ('₹' . ($data['amount_rupees'] ?? '')))]
+                );
+                $proofDocId = $doc->id;
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Could not store uploaded payment proof: ' . $e->getMessage());
+            }
+        }
+
         return [
             'invoice_id' => $invoiceId,
             'amount_paise' => Money::rupees($data['amount_rupees'])->paise,
             'method' => $data['method'],
             'reference' => $data['reference'] ?? null,
             'received_at' => $data['received_at'] ?? now(),
-            'proof_document_id' => $data['proof_document_id'] ?? null,
+            'proof_document_id' => $proofDocId,
         ];
     }
 }

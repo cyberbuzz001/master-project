@@ -30,22 +30,44 @@ export interface SquareOffActionResult {
  * with bare-symbol collisions across an underlying's many listed contracts).
  */
 export async function resolveInstrumentTokenForPosition(pos: any): Promise<string | null> {
-  const optionDetails = resolveOptionDetails(pos.symbol, null);
-  if (optionDetails) {
-    const row = await queryOne<any>(
-      `SELECT instrument_token FROM instruments
-       WHERE symbol = $1 AND strike = $2 AND option_type = $3
-       ORDER BY (exchange = $4) DESC, active DESC, expiry DESC NULLS LAST
-       LIMIT 1`,
-      [optionDetails.underlying, optionDetails.strike, optionDetails.optionType, pos.exchange]
-    );
-    return row?.instrument_token || null;
+  // 1. Check if the user's latest filled order for this position already has the exact instrument_token
+  const orderRow = await queryOne<any>(
+    `SELECT instrument_token FROM orders 
+     WHERE user_id = $1 AND symbol = $2 AND status = 'FILLED' AND instrument_token IS NOT NULL 
+     ORDER BY created_at DESC LIMIT 1`,
+    [pos.user_id, pos.symbol]
+  );
+  if (orderRow?.instrument_token) {
+    return orderRow.instrument_token;
   }
-  const row = await queryOne<any>(
-    `SELECT instrument_token FROM instruments WHERE symbol = $1 AND exchange = $2 ORDER BY active DESC LIMIT 1`,
+
+  // 2. Direct exact match on trading_symbol, symbol, or instrument_token in instruments table
+  const directRow = await queryOne<any>(
+    `SELECT instrument_token FROM instruments 
+     WHERE (trading_symbol = $1 OR symbol = $1 OR instrument_token = $1)
+     ORDER BY (exchange = $2) DESC, active DESC LIMIT 1`,
     [pos.symbol, pos.exchange]
   );
-  return row?.instrument_token || null;
+  if (directRow?.instrument_token) {
+    return directRow.instrument_token;
+  }
+
+  // 3. If derivative option contract, parse details and match nearest active expiry
+  const optionDetails = resolveOptionDetails(pos.symbol, null);
+  if (optionDetails) {
+    const optRow = await queryOne<any>(
+      `SELECT instrument_token FROM instruments
+       WHERE (symbol = $1 OR trading_symbol ILIKE $5) AND strike = $2 AND option_type = $3
+       ORDER BY (exchange = $4) DESC, active DESC, (expiry >= CURRENT_DATE) DESC, expiry ASC NULLS LAST
+       LIMIT 1`,
+      [optionDetails.underlying, optionDetails.strike, optionDetails.optionType, pos.exchange, `%${optionDetails.underlying}%`]
+    );
+    if (optRow?.instrument_token) {
+      return optRow.instrument_token;
+    }
+  }
+
+  return null;
 }
 
 /**

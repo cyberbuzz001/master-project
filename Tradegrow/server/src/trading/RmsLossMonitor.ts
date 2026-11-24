@@ -122,6 +122,7 @@ export async function runCycle(): Promise<void> {
     const seenIds = new Set<string>();
     let unpricedThisCycle = 0;
     let scopedCount = 0;
+    const userUnrealizedLosses = new Map<string, { totalLoss: number; openPositions: any[] }>();
 
     for (const pos of positions) {
       const netQty = parseInt(pos.net_qty, 10);
@@ -171,6 +172,13 @@ export async function runCycle(): Promise<void> {
         // platform-level degraded check below.
         unpricedThisCycle++;
         continue;
+      }
+
+      if (unrealizedPnl < 0) {
+        const uData = userUnrealizedLosses.get(pos.user_id) || { totalLoss: 0, openPositions: [] };
+        uData.totalLoss += Math.abs(unrealizedPnl);
+        uData.openPositions.push({ ...pos, unrealizedPnl });
+        userUnrealizedLosses.set(pos.user_id, uData);
       }
 
       const lossPct = unrealizedPnl < 0 ? (Math.abs(unrealizedPnl) / requiredMargin) * 100 : 0;
@@ -229,6 +237,68 @@ export async function runCycle(): Promise<void> {
           await cancelAllOtherOrders(pos.user_id, pos.symbol, pos.product_type);
         }
         await suspendAccount(pos.user_id, `RMS_HARD_BREACH: unrealized loss reached ${lossPct.toFixed(1)}% of required margin on ${pos.symbol}`, mode);
+      }
+    }
+
+    // ── Account Drawdown Circuit Breaker ──────────────────────────────────────
+    // If a user's total aggregate unrealized loss reaches or exceeds 85% of their total cash/capital,
+    // or if cash balance is <= 0 and floating loss exists, trigger account emergency liquidation.
+    for (const [userId, { totalLoss, openPositions }] of userUnrealizedLosses.entries()) {
+      if (openPositions.length === 0 || totalLoss <= 0) continue;
+
+      const wallet = await queryOne<any>(
+        'SELECT cash_balance, used_margin FROM virtual_wallets WHERE user_id = $1',
+        [userId]
+      );
+      if (!wallet) continue;
+      const cash = parseFloat(wallet.cash_balance || '0');
+      
+      const drawdownPct = cash > 0 ? (totalLoss / cash) * 100 : 100;
+      if (drawdownPct >= 85) {
+        console.warn(`[RmsLossMonitor] 🚨 Account Drawdown Circuit Breaker triggered for user ${userId}: aggregate unrealized loss ₹${totalLoss.toFixed(2)} on ₹${cash.toFixed(2)} capital (${drawdownPct.toFixed(1)}%)`);
+
+        await execute(
+          `INSERT INTO risk_events (id, customer_id, event_type, severity, details) VALUES ($1, $2, 'RMS_ACCOUNT_DRAWDOWN_BREACH', 'CRITICAL', $3)`,
+          [
+            'rev_' + Date.now().toString(36) + Math.random().toString(36).slice(2),
+            userId,
+            JSON.stringify({ totalLoss, cashBalance: cash, drawdownPct: Number(drawdownPct.toFixed(2)), positionsCount: openPositions.length, mode })
+          ]
+        ).catch(() => {});
+
+        if (mode === 'LIVE') {
+          await execute(
+            `UPDATE users SET risk_restriction = 'REDUCE_ONLY', updated_at = NOW() WHERE id = $1 AND risk_restriction IS DISTINCT FROM 'REDUCE_ONLY'`,
+            [userId]
+          );
+        }
+
+        // Close out the highest-loss positions first
+        const sortedPositions = [...openPositions].sort((a, b) => a.unrealizedPnl - b.unrealizedPnl);
+        for (const p of sortedPositions) {
+          const cooldown = squareOffCooldownUntil.get(p.id);
+          if (cooldown && Date.now() < cooldown) continue;
+
+          const pendingRms = await queryOne<any>(
+            `SELECT id FROM orders WHERE user_id = $1 AND symbol = $2 AND product_type = $3 AND source = 'RMS' AND status IN ('ACCEPTED','PENDING','EXECUTING','PARTIALLY_FILLED') LIMIT 1`,
+            [p.user_id, p.symbol, p.product_type]
+          );
+          if (pendingRms) continue;
+
+          const res = await executeSquareOff(p, {
+            mode,
+            reason: `ACCOUNT_DRAWDOWN_BREACH_${drawdownPct.toFixed(0)}PCT`,
+            eventType: 'RMS_ACCOUNT_DRAWDOWN_SQUARE_OFF'
+          });
+
+          if (res.status === 'FAILED') {
+            squareOffCooldownUntil.set(p.id, Date.now() + FAILED_ATTEMPT_COOLDOWN_MS);
+          }
+        }
+
+        if (drawdownPct >= 100) {
+          await suspendAccount(userId, `RMS_ACCOUNT_DRAWDOWN_BREACH: 100% of capital wiped out by aggregate unrealized losses (₹${totalLoss.toFixed(2)} / ₹${cash.toFixed(2)})`, mode);
+        }
       }
     }
 

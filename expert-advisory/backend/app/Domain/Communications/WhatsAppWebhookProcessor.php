@@ -11,6 +11,7 @@ use App\Models\MessageLog;
 use App\Models\Task;
 use App\Models\WebhookEvent;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 class WhatsAppWebhookProcessor
@@ -99,16 +100,20 @@ class WhatsAppWebhookProcessor
                 $contactName = mb_substr(trim($contacts[0]['profile']['name']), 0, 120);
             }
 
-            $lead = Lead::create([
-                'full_name' => $contactName,
-                'mobile' => $cleanE164,
-                'status' => 'NEW',
-                'communication_state' => 'CONSENT_PENDING',
-                'ai_score' => 20,
-                'ai_grade' => 'WARM',
-                'lead_score_explanation' => 'Prospect initiated direct WhatsApp inbound conversation.',
-                'country' => 'India',
-            ]);
+            try {
+                $lead = Lead::create([
+                    'full_name' => $contactName,
+                    'mobile' => $cleanE164,
+                    'status' => 'NEW',
+                    'communication_state' => 'ELIGIBLE_WHATSAPP',
+                    'ai_score' => 20,
+                    'ai_grade' => 'WARM',
+                    'lead_score_explanation' => 'Prospect initiated direct WhatsApp inbound conversation.',
+                    'country' => 'India',
+                ]);
+            } catch (QueryException $e) {
+                $lead = Lead::where('mobile', $cleanE164)->firstOrFail();
+            }
         }
 
         $feedback = mb_strtolower(trim($body));

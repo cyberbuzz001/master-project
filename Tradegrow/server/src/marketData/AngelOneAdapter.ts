@@ -18,7 +18,7 @@ export class AngelOneAdapter implements IMarketDataProvider {
   private callbacks: Set<TickCallback> = new Set();
   private tickCache: Map<string, MarketTick> = new Map();
 
-  private optionChainData: any = null;
+  public optionChainData: any = null;
   private chainFilePath: string = '';
   private lastTickTime: number = 0;
   private lastChainTimestamp: number = 0;
@@ -345,9 +345,11 @@ export class AngelOneAdapter implements IMarketDataProvider {
 
       for (const row of chainData.rows) {
         const strike = row.strikePrice;
-        const timeToExpiry = Math.max(1, Math.ceil(
-          (new Date(matchedExp).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-        )) / 365.0;
+        const expTime = new Date(matchedExp.includes('T') ? matchedExp : `${matchedExp}T15:30:00+05:30`).getTime();
+        const diffMs = expTime - Date.now();
+        const timeToExpiry = diffMs <= 0
+          ? 0.0001
+          : Math.max(0.0001, diffMs / (365.25 * 24 * 3600 * 1000));
 
         // Merge NSE OI & IV if available (refreshed every 60s)
         const nseData = nseSummary ? nseOptionChainService.getOiForStrike(sym, strike) : null;

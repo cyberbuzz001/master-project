@@ -432,6 +432,40 @@
     });
   }
 
+  /* ------------------------------------------------------------ Expert Stocks CRM Direct Ingress */
+  function submitLeadToExpertStocks(phone, source) {
+    try {
+      var clean10 = String(phone).replace(/\D/g, '').slice(-10);
+      if (clean10.length !== 10) return;
+      var crmPayload = {
+        mobile: '+91' + clean10,
+        form_key: 'landing_page',
+        consents: {
+          data_processing: true,
+          whatsapp: true,
+          calls: true
+        },
+        attribution: {
+          utm_source: sessionStorage.getItem('tg_utm_source') || 'tradegrow_trust_site',
+          utm_medium: sessionStorage.getItem('tg_utm_medium') || 'web',
+          utm_campaign: sessionStorage.getItem('tg_utm_campaign') || '1000_users_war_room',
+          utm_term: sessionStorage.getItem('tg_utm_term') || undefined,
+          utm_content: sessionStorage.getItem('tg_utm_content') || undefined,
+          landing_page: window.location.href,
+          referrer: document.referrer || undefined,
+          referral_code: sessionStorage.getItem('tg_r') || localStorage.getItem('tg_ref') || undefined
+        }
+      };
+      fetch('https://api.expertstocks.in/api/v1/public/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(crmPayload)
+      }).catch(function (e) {
+        console.warn('[CRM Ingress] Direct CRM send notice:', e);
+      });
+    } catch (_) {}
+  }
+
   var formKycMobile = document.getElementById('form-kyc-mobile');
   var kycOtpArea = document.getElementById('kyc-otp-area');
   var btnMockOtp = document.getElementById('btn-mock-otp');
@@ -479,8 +513,9 @@
       if (kycOtpArea) kycOtpArea.hidden = false;
       document.getElementById('btn-send-otp').style.display = 'none';
 
-      // War Room Live Lead Ingress
+      // War Room Live Lead Ingress & Direct Expert Stocks CRM Ingress
       try {
+        submitLeadToExpertStocks(phone, 'TRUST_WEBSITE_ONBOARDING');
         var leadPayload = {
           phone: phone,
           source: 'TRUST_WEBSITE_ONBOARDING',
@@ -533,6 +568,10 @@
 
       try {
         sessionStorage.setItem('tg_lead_phone', phone);
+      } catch (_) {}
+
+      try {
+        submitLeadToExpertStocks(phone, 'HOMEPAGE_HERO_INGRESS');
       } catch (_) {}
 
       var leadPayload = {

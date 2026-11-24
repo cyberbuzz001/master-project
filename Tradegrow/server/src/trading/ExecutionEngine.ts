@@ -270,12 +270,11 @@ export class ExecutionEngine {
           // Query OptionChainEngine for live option chain price or dynamic spot-anchored BS estimate
           try {
             const { OptionChainEngine } = require('../marketData/OptionChainEngine');
-            const mOpt = (order.symbol || '').match(/^(?:(?:NSE|BSE|NFO|BFO)_)?([A-Z]+)[_\s-]*(\d+(?:\.\d+)?)[_\s-]*(CE|PE)/i);
-            if (mOpt) {
-              const underlying = mOpt[1].toUpperCase();
-              const strike = parseFloat(mOpt[2]);
-              const isCe = mOpt[3].toUpperCase() === 'CE';
-              const optRes = OptionChainEngine.getLiveOptionLtp(underlying, strike, isCe);
+            const { resolveOptionDetails } = require('./MarginMath');
+            const optDetails = resolveOptionDetails(order.symbol, null);
+            if (optDetails && optDetails.strike > 0) {
+              const isCe = optDetails.optionType === 'CE';
+              const optRes = OptionChainEngine.getLiveOptionLtp(optDetails.underlying, optDetails.strike, isCe);
               if (optRes && optRes.ltp > 0) {
                 fallbackLtp = optRes.ltp;
               }
@@ -297,7 +296,23 @@ export class ExecutionEngine {
                 } catch (_) {}
               }
               if (spotTick && spotTick.ltp > 0) {
-                const bsPrice = GreeksEngine.calculateOptionPrice(spotTick.ltp, strike, 5.0 / 365.0, isCall, symName === 'SENSEX' ? 0.14 : 0.13);
+                let timeToExpiryYears = 1.0 / 365.0;
+                try {
+                  const { ExpiryCalendarService } = await import('../services/ExpiryCalendarService');
+                  const expDateStr = await ExpiryCalendarService.getInstance().resolveContractExpiryDate(order.symbol, order.created_at);
+                  if (expDateStr) {
+                    const expTime = new Date(`${expDateStr}T15:30:00+05:30`).getTime();
+                    const nowTime = Date.now();
+                    const diffMs = expTime - nowTime;
+                    if (diffMs <= 0) {
+                      timeToExpiryYears = 0.0001;
+                    } else {
+                      timeToExpiryYears = Math.max(0.0001, diffMs / (365.25 * 24 * 3600 * 1000));
+                    }
+                  }
+                } catch (_) {}
+
+                const bsPrice = GreeksEngine.calculateOptionPrice(spotTick.ltp, strike, timeToExpiryYears, isCall, symName === 'SENSEX' ? 0.14 : 0.13);
                 if (bsPrice > 0) fallbackLtp = Number(bsPrice.toFixed(2));
               }
             }
@@ -338,18 +353,21 @@ export class ExecutionEngine {
         const price     = parseFloat(order.price || '0');
         const trigPrice = parseFloat(order.trigger_price || '0');
         const ltp       = tick.ltp;
-        const bidPrice  = tick.bid && tick.bid > 0 ? tick.bid : ltp;
-        const askPrice  = tick.ask && tick.ask > 0 ? tick.ask : ltp;
+        const isOption  = /[\s_-](CE|PE)$/i.test(order.symbol || '');
+
+        // Exchange-grade dynamic bid/ask spread and slippage evaluation
+        const effectiveBid = ExecutionEngine.calculateRealisticMarketExecutionPrice('SELL', ltp, tick.bid, tick.ask, isOption);
+        const effectiveAsk = ExecutionEngine.calculateRealisticMarketExecutionPrice('BUY', ltp, tick.bid, tick.ask, isOption);
         let executePrice: number | null = null;
 
         if (order.order_type === 'MARKET') {
-          executePrice = order.side === 'BUY' ? askPrice : bidPrice;
+          executePrice = order.side === 'BUY' ? effectiveAsk : effectiveBid;
         } else if (order.order_type === 'LIMIT') {
-          if (order.side === 'BUY' && askPrice <= price) executePrice = price;
-          if (order.side === 'SELL' && bidPrice >= price) executePrice = price;
+          if (order.side === 'BUY' && effectiveAsk <= price) executePrice = price;
+          if (order.side === 'SELL' && effectiveBid >= price) executePrice = price;
         } else if (order.order_type === 'SL' || order.order_type === 'SL_M') {
-          if (order.side === 'BUY' && askPrice >= trigPrice) executePrice = order.order_type === 'SL_M' ? askPrice : price;
-          if (order.side === 'SELL' && bidPrice <= trigPrice) executePrice = order.order_type === 'SL_M' ? bidPrice : price;
+          if (order.side === 'BUY' && effectiveAsk >= trigPrice) executePrice = order.order_type === 'SL_M' ? effectiveAsk : price;
+          if (order.side === 'SELL' && effectiveBid <= trigPrice) executePrice = order.order_type === 'SL_M' ? effectiveBid : price;
         }
 
         if (executePrice && executePrice > 0) {
@@ -382,8 +400,8 @@ export class ExecutionEngine {
             tickSource: isBsModel ? 'BLACK_SCHOLES_SYNTHETIC' : 'LIVE_FEED',
             tickTimestamp: tick.timestamp || Date.now(),
             tickLtp: tick.ltp,
-            tickBid: bidPrice,
-            tickAsk: askPrice,
+            tickBid: effectiveBid,
+            tickAsk: effectiveAsk,
             freshnessTag,
             fillLogic
           };
@@ -515,6 +533,34 @@ export class ExecutionEngine {
       if (process.env.DEBUG_ORDER_ENGINE === 'true') {
         console.error('[ExecutionEngine] Position Trailing SL error:', err.message);
       }
+    }
+  }
+
+  /**
+   * Calculates realistic exchange execution prices factoring in bid-ask spreads and liquidity slippage.
+   * If real Level 2 bid/ask is present, it uses market quotes; otherwise applies minimal exchange tick spread.
+   */
+  public static calculateRealisticMarketExecutionPrice(
+    side: 'BUY' | 'SELL',
+    ltp: number,
+    tickBid?: number,
+    tickAsk?: number,
+    isOption: boolean = false
+  ): number {
+    const minTick = 0.05;
+    const spreadPct = isOption ? 0.0015 : 0.0005; // 15 bps for options, 5 bps for equity
+    const spreadHalf = Math.max(minTick, Number((ltp * spreadPct).toFixed(2)));
+
+    if (side === 'BUY') {
+      if (tickAsk && tickAsk > ltp) {
+        return tickAsk;
+      }
+      return Number((ltp + spreadHalf).toFixed(2));
+    } else {
+      if (tickBid && tickBid < ltp && tickBid > 0) {
+        return tickBid;
+      }
+      return Number(Math.max(minTick, ltp - spreadHalf).toFixed(2));
     }
   }
 

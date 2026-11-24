@@ -561,8 +561,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, wallet, token, t
       setFundMessage({ type: 'error', text: 'Please enter a valid amount greater than ₹0' });
       return;
     }
-    if (requestType === 'WITHDRAWAL' && fundAmount > availableBalance) {
-      setFundMessage({ type: 'error', text: `Insufficient available funds. Maximum withdrawable: ₹${availableBalance.toLocaleString('en-IN')}` });
+    const maxWithdrawable = Math.max(0, wallet?.withdrawableBalance ?? availableBalance);
+    if (requestType === 'WITHDRAWAL' && (fundAmount > maxWithdrawable || maxWithdrawable <= 0)) {
+      setFundMessage({ type: 'error', text: `Insufficient withdrawable funds (accounting for open positions and floating losses). Maximum withdrawable: ₹${maxWithdrawable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` });
       return;
     }
     setSubmittingFundReq(true);
@@ -701,7 +702,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, wallet, token, t
           </div>
           <div className="bg-[var(--bg-surface-inset)] border border-[var(--border-color)] px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl self-stretch sm:self-auto flex sm:block items-center justify-between">
             <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wide">Available Margin</span>
-            <span className="text-sm sm:text-base font-black text-[var(--gain)] num-font sm:block">₹{(wallet?.cashBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+            <span className={`text-sm sm:text-base font-black num-font sm:block ${(wallet?.buyingPower ?? ((wallet?.cashBalance ?? 0) - (wallet?.usedMargin ?? 0))) < 0 ? 'text-[var(--loss)]' : 'text-[var(--gain)]'}`}>
+              ₹{(wallet?.buyingPower ?? ((wallet?.cashBalance ?? 0) - (wallet?.usedMargin ?? 0))).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </span>
           </div>
         </div>
       </Card>
@@ -725,7 +728,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, wallet, token, t
                   <span>Trading Balance</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </div>
-                <div className="text-xl sm:text-3xl font-black text-[var(--text-main)] num-font mt-0.5 tabular-nums tracking-tight">
+                <div className={`text-xl sm:text-3xl font-black num-font mt-0.5 tabular-nums tracking-tight ${(wallet?.cashBalance ?? 0) < 0 ? 'text-[var(--loss)]' : 'text-[var(--text-main)]'}`}>
                   ₹{(wallet?.cashBalance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                 </div>
               </div>
@@ -1280,11 +1283,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, wallet, token, t
 
       {/* FUNDS TAB (Streamlined Simple 1-Tap UPI Deposit & Withdrawal) */}
       {activeTab === 'funds' && (() => {
-        const totalCapital = (wallet?.cashBalance ?? 0) + (wallet?.usedMargin ?? 0);
+        const cashBalance = wallet?.cashBalance ?? 0;
         const usedMargin = wallet?.usedMargin ?? 0;
-        const availableTrade = wallet?.cashBalance ?? 0;
-        const availableWithdraw = Math.max(0, availableTrade);
-        const marginUtilPct = totalCapital > 0 ? (usedMargin / totalCapital) * 100 : 0;
+        const availableTrade = wallet?.buyingPower ?? (cashBalance - usedMargin);
+        const availableWithdraw = wallet?.withdrawableBalance ?? Math.max(0, availableTrade);
+        const marginUtilPct = cashBalance > 0 ? (usedMargin / cashBalance) * 100 : usedMargin > 0 ? 100 : 0;
 
         return (
           <div className="space-y-4">
@@ -1295,7 +1298,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, wallet, token, t
                   <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block">
                     Available Trading Margin
                   </span>
-                  <div className="text-2xl sm:text-3xl font-black font-mono text-[var(--gain)] tracking-tight mt-0.5">
+                  <div className={`text-2xl sm:text-3xl font-black font-mono tracking-tight mt-0.5 ${availableTrade < 0 ? 'text-[var(--loss)]' : 'text-[var(--gain)]'}`}>
                     ₹{availableTrade.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                   <p className="text-xs text-[var(--text-muted)] mt-1">Real-time ledger balance, buying power, and margin exposure.</p>
@@ -1310,14 +1313,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, wallet, token, t
               {/* METRIC BREAKDOWN TILES */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
                 <div className="p-3 rounded-xl bg-[var(--bg-surface-inset)] border border-[var(--border-color)]">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase block mb-1">Total Net Balance</span>
-                  <span className="text-sm sm:text-base font-black font-mono text-[var(--text-main)] block tabular-nums">
-                    ₹{totalCapital.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase block mb-1">Cash Balance</span>
+                  <span className={`text-sm sm:text-base font-black font-mono block tabular-nums ${cashBalance < 0 ? 'text-[var(--loss)]' : 'text-[var(--text-main)]'}`}>
+                    ₹{cashBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-[var(--bg-surface-inset)] border border-[var(--border-color)]">
                   <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase block mb-1">Available to Trade</span>
-                  <span className="text-sm sm:text-base font-black font-mono text-[var(--gain)] block tabular-nums">
+                  <span className={`text-sm sm:text-base font-black font-mono block tabular-nums ${availableTrade < 0 ? 'text-[var(--loss)]' : 'text-[var(--gain)]'}`}>
                     ₹{availableTrade.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>

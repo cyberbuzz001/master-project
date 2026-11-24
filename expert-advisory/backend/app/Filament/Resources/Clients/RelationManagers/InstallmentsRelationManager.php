@@ -33,17 +33,17 @@ class InstallmentsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('installment_number')->label('Inst #')->alignCenter(),
                 TextColumn::make('amount_paise')->label('Agreed amount')
-                    ->formatStateUsing(fn (PaymentInstallment $r) => $r->amount()->format()),
+                    ->formatStateUsing(fn (PaymentInstallment $record) => $record->amount()->format()),
                 TextColumn::make('amount_verified_paise')->label('Verified paid')
-                    ->formatStateUsing(fn (PaymentInstallment $r) => $r->amountVerified()->format()),
+                    ->formatStateUsing(fn (PaymentInstallment $record) => $record->amountVerified()->format()),
                 TextColumn::make('outstanding')->label('Balance due')
-                    ->state(fn (PaymentInstallment $r) => $r->outstandingAmount()->format())
-                    ->color(fn (PaymentInstallment $r) => $r->outstandingAmount()->paise > 0 ? 'danger' : 'success')
+                    ->state(fn (PaymentInstallment $record) => $record->outstandingAmount()->format())
+                    ->color(fn (PaymentInstallment $record) => $record->outstandingAmount()->paise > 0 ? 'danger' : 'success')
                     ->weight('bold'),
                 TextColumn::make('due_date')->date('d M Y')->label('Due date'),
                 TextColumn::make('promised_date')->date('d M Y')->label('Promised date')->placeholder('—'),
                 TextColumn::make('status')->badge()
-                    ->color(fn (string $s) => match ($s) {
+                    ->color(fn (?string $state) => match ($state) {
                         'confirmed', 'settled' => 'success',
                         'recorded' => 'warning',
                         'promised' => 'info',

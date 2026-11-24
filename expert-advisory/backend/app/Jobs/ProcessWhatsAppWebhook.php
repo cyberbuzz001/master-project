@@ -16,7 +16,10 @@ class ProcessWhatsAppWebhook implements ShouldQueue
 
     public int $timeout = 60;
 
-    public function __construct(public int $eventId) {}
+    public function __construct(public int $eventId)
+    {
+        $this->onQueue('critical');
+    }
 
     public function handle(WhatsAppWebhookProcessor $processor): void
     {

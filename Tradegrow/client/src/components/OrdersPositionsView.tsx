@@ -392,6 +392,7 @@ export const OrdersPositionsView: React.FC<OrdersPositionsViewProps> = ({
           ? `BFO_${pos.symbol.replace(/\s+/g, '_')}`
           : (isOption ? `NFO_${pos.symbol.replace(/\s+/g, '_')}` : `NSE_${pos.symbol}`)
       );
+      const idempotencyKey = 'sqo_' + (pos.id || pos.symbol) + '_' + Math.floor(Date.now() / 3000);
       const data = await submitOrder({
         instrumentToken: exitInstToken,
         exchange: exitExchange,
@@ -401,6 +402,8 @@ export const OrdersPositionsView: React.FC<OrdersPositionsViewProps> = ({
         price: livePrice,
         orderType: 'MARKET',
         productType: pos.productType || pos.product_type || 'NRML',
+        idempotencyKey,
+        source: 'USER_SQUARE_OFF',
       });
       if (data.success) {
         navigator.vibrate?.([30, 50, 30]);
@@ -734,6 +737,7 @@ export const OrdersPositionsView: React.FC<OrdersPositionsViewProps> = ({
             ? `BFO_${pos.symbol.replace(/\s+/g, '_')}`
             : (isOption ? `NFO_${pos.symbol.replace(/\s+/g, '_')}` : `NSE_${pos.symbol}`)
         );
+        const idempotencyKey = 'sqo_all_' + (pos.id || pos.symbol) + '_' + Math.floor(Date.now() / 5000);
         await submitOrder({
           instrumentToken: exitInstToken,
           exchange: exitExchange,
@@ -743,6 +747,8 @@ export const OrdersPositionsView: React.FC<OrdersPositionsViewProps> = ({
           price: livePrice,
           orderType: 'MARKET',
           productType: pos.productType || pos.product_type || 'NRML',
+          idempotencyKey,
+          source: 'USER_SQUARE_OFF',
         });
       }
       navigator.vibrate?.([40, 60, 40]);

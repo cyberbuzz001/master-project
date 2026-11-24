@@ -49,6 +49,9 @@ export interface Wallet {
   realizedPnl: number;
   unrealizedPnl: number;
   buyingPower: number;
+  withdrawableBalance?: number;
+  totalPnl?: number;
+  accountEquity?: number;
 }
 
 export type TickSource = 'live' | 'guard_feed' | 'synthetic_skew' | 'cached_stale' | 'market_closed' | 'dhan' | 'fyers' | 'angelone' | 'position_broadcast';

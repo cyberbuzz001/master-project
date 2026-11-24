@@ -92,33 +92,32 @@ export class OMS {
 
     // 1. Distributed Atomic Idempotency Lock (Multi-Node Race Condition Guard)
     let lockAcquired = false;
-    const lockKey = dto.idempotencyKey ? `lock:order:${dto.idempotencyKey}` : null;
+    const effectiveIdempotencyKey = dto.idempotencyKey || `auto_${dto.userId}_${dto.symbol}_${dto.side}_${dto.quantity}_${Math.floor(Date.now() / 1500)}`;
+    const lockKey = `lock:order:${effectiveIdempotencyKey}`;
 
-    if (lockKey) {
-      lockAcquired = await redis.acquireLock(lockKey, 10, dto.userId);
-      if (!lockAcquired) {
-        // Another concurrent request with the same idempotency key is in-flight.
-        // Wait briefly (100ms) and check for the completed order in DB.
-        await new Promise(r => setTimeout(r, 100));
-        const existing = await queryOne<any>(
-          'SELECT order_id, status FROM orders WHERE idempotency_key = $1 AND user_id = $2',
-          [dto.idempotencyKey, dto.userId]
-        );
-        if (existing) {
-          return { success: true, orderId: existing.order_id };
-        }
-        return { success: false, error: 'ORDER_REJECTED: Duplicate in-flight order request detected. Please retry.' };
-      }
-
-      // Check if this idempotency key was already completed in DB
+    lockAcquired = await redis.acquireLock(lockKey, 10, dto.userId);
+    if (!lockAcquired) {
+      // Another concurrent request with the same idempotency key is in-flight.
+      // Wait briefly (100ms) and check for the completed order in DB.
+      await new Promise(r => setTimeout(r, 100));
       const existing = await queryOne<any>(
         'SELECT order_id, status FROM orders WHERE idempotency_key = $1 AND user_id = $2',
-        [dto.idempotencyKey, dto.userId]
+        [effectiveIdempotencyKey, dto.userId]
       );
       if (existing) {
-        await redis.releaseLock(lockKey);
         return { success: true, orderId: existing.order_id };
       }
+      return { success: false, error: 'ORDER_REJECTED: Duplicate in-flight order request detected. Please wait a moment.' };
+    }
+
+    // Check if this idempotency key was already completed in DB
+    const existing = await queryOne<any>(
+      'SELECT order_id, status FROM orders WHERE idempotency_key = $1 AND user_id = $2',
+      [effectiveIdempotencyKey, dto.userId]
+    );
+    if (existing) {
+      await redis.releaseLock(lockKey);
+      return { success: true, orderId: existing.order_id };
     }
 
     try {
@@ -139,6 +138,7 @@ export class OMS {
       productType:     dto.productType,
       riskRestriction: userRow.risk_restriction,
       systemActor:     dto.systemActor,
+      source:          dto.source,
     });
 
     if (!rmsResult.passed) {
@@ -150,7 +150,7 @@ export class OMS {
           dbOrderId, publicOrderId, dto.userId, dto.instrumentToken,
           dto.exchange, dto.symbol, dto.side, dto.quantity, dto.price,
           dto.triggerPrice || 0, dto.orderType, dto.productType,
-          rmsResult.reason, dto.idempotencyKey || null,
+          rmsResult.reason, effectiveIdempotencyKey,
           dto.source || 'USER', dto.reason || null
         ]
       );
@@ -184,7 +184,7 @@ export class OMS {
             dbOrderId, publicOrderId, dto.userId, dto.instrumentToken,
             dto.exchange, dto.symbol, dto.side, dto.quantity, dto.price,
             dto.triggerPrice || 0, dto.orderType, dto.productType,
-            dto.idempotencyKey || null,
+            effectiveIdempotencyKey,
             dto.source || 'USER', dto.reason || null
           ]
         );

@@ -281,6 +281,43 @@ export class EmailService {
           return;
         }
 
+        // Primary Outbound: Direct Hostinger Mail API (REST v1)
+        const hostingerToken = process.env.HOSTINGER_MAIL_API_TOKEN;
+        const hostingerMailboxId = from && from.includes('support')
+          ? (process.env.HOSTINGER_MAIL_SUPPORT_MAILBOX_ID || 'AC64ef67d3389f7859cf1511b80867')
+          : (process.env.HOSTINGER_MAIL_NOREPLY_MAILBOX_ID || 'ACcddb3592086bbc69279c0a455288');
+
+        if (hostingerToken) {
+          try {
+            const apiRes = await fetch(`https://api.mail.hostinger.com/api/v1/mailboxes/${hostingerMailboxId}/send`, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${hostingerToken}`,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              },
+              body: JSON.stringify({
+                to: [to],
+                displayName: from ? from.replace(/<.*>/, '').trim() : 'Expert Stocks & TradeGrow',
+                subject,
+                text: text || subject,
+                html
+              })
+            });
+
+            if (apiRes.status === 204 || apiRes.ok) {
+              console.log(`[EmailService] ✉️ Email delivered via Hostinger Mail API to ${to} [${templateType}]: "${subject}"`);
+              await this.logDelivery(userId, to, subject, templateType, 'SENT');
+              return;
+            } else {
+              const errBody = await apiRes.text();
+              console.warn(`[EmailService] Hostinger API response ${apiRes.status}: ${errBody}`);
+            }
+          } catch (apiErr: any) {
+            console.warn(`[EmailService] Hostinger Mail API exception: ${apiErr.message}`);
+          }
+        }
+
         const transporter = await this.getTransporter();
         if (!transporter) {
           console.warn(`[EmailService] ⚠️ SMTP password not set. Simulated email to <${to}>: "${subject}"`);

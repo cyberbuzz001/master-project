@@ -302,12 +302,10 @@ export function resolveUnrealizedPnlForPosition(pos: UnrealizedPnlInput): Unreal
   if (ltp <= 0) {
     try {
       const { OptionChainEngine } = require('../marketData/OptionChainEngine');
-      const mOpt = symbol.match(/^(?:(?:NSE|BSE|NFO|BFO)_)?([A-Z]+)[_\s-]*(\d+(?:\.\d+)?)[_\s-]*(CE|PE)/i);
-      if (mOpt) {
-        const underlying = mOpt[1].toUpperCase();
-        const strike = parseFloat(mOpt[2]);
-        const isCe = mOpt[3].toUpperCase() === 'CE';
-        const optRes = OptionChainEngine.getLiveOptionLtp(underlying, strike, isCe);
+      const optDetails = resolveOptionDetails(symbol, null);
+      if (optDetails && optDetails.strike > 0) {
+        const isCe = optDetails.optionType === 'CE';
+        const optRes = OptionChainEngine.getLiveOptionLtp(optDetails.underlying, optDetails.strike, isCe);
         if (optRes && optRes.source === 'live' && optRes.ltp > 0) {
           ltp = optRes.ltp;
           priceSource = 'live';

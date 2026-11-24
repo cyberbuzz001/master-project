@@ -142,13 +142,13 @@ class SalesProposalResource extends Resource
                 TextColumn::make('proposal_number')->label('Proposal #')->fontFamily('mono')->weight('bold'),
                 TextColumn::make('target_name')
                     ->label('Prospect / Client')
-                    ->state(fn (SalesProposal $r) => $r->lead?->full_name ?? $r->client?->full_name ?? '—')
-                    ->description(fn (SalesProposal $r) => $r->lead?->mobile ?? $r->client?->mobile ?? ''),
+                    ->state(fn (SalesProposal $record) => $record->lead?->full_name ?? $record->client?->full_name ?? '—')
+                    ->description(fn (SalesProposal $record) => $record->lead?->mobile ?? $record->client?->mobile ?? ''),
                 TextColumn::make('package_name')->label('Package')->searchable(),
-                TextColumn::make('duration_days')->label('Duration')->formatStateUsing(fn ($s) => "{$s} days"),
+                TextColumn::make('duration_days')->label('Duration')->formatStateUsing(fn ($state) => "{$state} days"),
                 TextColumn::make('final_amount')
                     ->label('Net Agreed Fee')
-                    ->state(fn (SalesProposal $r) => $r->finalAmount()->format())
+                    ->state(fn (SalesProposal $record) => $record->finalAmount()->format())
                     ->weight('bold')
                     ->color('success'),
                 TextColumn::make('installment_count')->label('Installments')->alignCenter(),
@@ -196,14 +196,14 @@ class SalesProposalResource extends Resource
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->color('success')
                     ->requiresConfirmation()
-                    ->visible(fn (SalesProposal $r) => in_array($r->status, ['draft', 'sent', 'approved'], true))
-                    ->action(function (SalesProposal $r) {
-                        $r->update([
+                    ->visible(fn (SalesProposal $record) => in_array($record->status, ['draft', 'sent', 'approved'], true))
+                    ->action(function (SalesProposal $record) {
+                        $record->update([
                             'status' => 'accepted',
                             'accepted_at' => now(),
                         ]);
-                        if ($r->lead) {
-                            $r->lead->update(['status' => 'EXPECTED_PAYMENT']);
+                        if ($record->lead) {
+                            $record->lead->update(['status' => 'EXPECTED_PAYMENT']);
                         }
                         Notification::make()->success()->title('Proposal marked as accepted! Lead updated to Expected Payment.')->send();
                     }),
@@ -211,9 +211,9 @@ class SalesProposalResource extends Resource
                     ->label('Create Installments')
                     ->icon(Heroicon::OutlinedCalendarDays)
                     ->color('primary')
-                    ->visible(fn (SalesProposal $r) => $r->client_id !== null && $r->installments()->count() === 0)
+                    ->visible(fn (SalesProposal $record) => $record->client_id !== null && $record->installments()->count() === 0)
                     ->requiresConfirmation()
-                    ->action(function (SalesProposal $r) {
+                    ->action(function (SalesProposal $record) {
                         $count = max(1, (int) $r->installment_count);
                         $totalPaise = $r->final_agreed_amount_paise;
                         $perInstallment = (int) floor($totalPaise / $count);

@@ -450,8 +450,8 @@ export const GrowwExploreView: React.FC<GrowwExploreViewProps> = ({
             </span>
           </div>
           <div className="mt-0.5">
-            <div className="text-lg sm:text-2xl md:text-3xl font-black font-mono tabular-nums text-[var(--text-main)] truncate">
-              ₹{availableMargin.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            <div className={`text-lg sm:text-2xl md:text-3xl font-black font-mono tabular-nums truncate ${availableMargin < 0 ? 'text-[var(--loss)]' : 'text-[var(--text-main)]'}`}>
+              {availableMargin < 0 ? `-₹${Math.abs(availableMargin).toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : `₹${availableMargin.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
             </div>
             <div className="flex items-center justify-between mt-0.5 text-[9px] sm:text-[11px] font-semibold text-[var(--text-muted)] truncate">
               <span>{marginUtilization.toFixed(0)}% used</span>

@@ -34,6 +34,7 @@ export interface RMSOrderParams {
    * still close exposure outside the trading session.
    */
   systemActor?: string;
+  source?: string;
 }
 
 function getISTDateString(input?: Date | string | number | null): string {
@@ -181,6 +182,31 @@ export class RMS {
     const openingQty = isPositionFlip
       ? order.quantity - uncoveredNetQty
       : (isOppositeSide && order.quantity <= uncoveredNetQty ? 0 : order.quantity);
+
+    // Square-Off Integrity Guard: Explicit square-off orders must never open or reverse positions
+    if (order.source === 'USER_SQUARE_OFF') {
+      if (!existingPos || currentNetQty === 0 || !isOppositeSide) {
+        return {
+          passed: false,
+          reason: 'ORDER_REJECTED: Position is already closed or flat. No open position to square off.',
+          requiredMargin: 0
+        };
+      }
+      if (uncoveredNetQty <= 0) {
+        return {
+          passed: false,
+          reason: 'ORDER_REJECTED: Position square-off order is already pending execution.',
+          requiredMargin: 0
+        };
+      }
+      if (order.quantity > uncoveredNetQty) {
+        return {
+          passed: false,
+          reason: `ORDER_REJECTED: Square-off quantity (${order.quantity}) exceeds remaining uncovered open position quantity (${uncoveredNetQty}).`,
+          requiredMargin: 0
+        };
+      }
+    }
 
     // 2b. Phase 2 risk-tier restriction — a user flagged REDUCE_ONLY (their
     // unrealized loss crossed the 70% CRITICAL tier) may still close/reduce

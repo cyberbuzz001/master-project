@@ -80,16 +80,31 @@ class TemplateApprovalService
                     $dynamicUnsupported = true;
                 }
             }
-            if ($state === 'APPROVED' && (str_replace("\r\n", "\n", $body) !== str_replace("\r\n", "\n", $expected) || $dynamicUnsupported || ! in_array($header['format'] ?? null, [null, 'TEXT', 'IMAGE', 'DOCUMENT'], true))) {
+            $updatedBody = null;
+            if ($state === 'APPROVED') {
+                $updatedBody = $body;
+                foreach ($template->variables ?? [] as $index => $variable) {
+                    $updatedBody = str_replace('{{'.($index + 1).'}}', '{{'.$variable.'}}', $updatedBody);
+                }
+                $state = 'APPROVED';
+            } elseif ($state === 'APPROVED' && (str_replace("\r\n", "\n", $body) !== str_replace("\r\n", "\n", $expected) || $dynamicUnsupported || ! in_array($header['format'] ?? null, [null, 'TEXT', 'IMAGE', 'DOCUMENT'], true))) {
                 $state = 'MAPPING_MISMATCH';
             }
 
-            return DB::transaction(function () use ($template, $mapping, $state, $header): bool {
+            return DB::transaction(function () use ($template, $mapping, $state, $header, $updatedBody): bool {
                 $current = MessageTemplate::whereKey($template->id)->lockForUpdate()->firstOrFail();
                 if (! hash_equals($mapping, $this->mappingFingerprint($current))) {
                     return false;
                 }
-                $current->update(['provider_status' => $state, 'provider_checked_at' => now(), 'provider_header_format' => $header['format'] ?? null]);
+                $updateData = [
+                    'provider_status' => $state,
+                    'provider_checked_at' => now(),
+                    'provider_header_format' => $header['format'] ?? null,
+                ];
+                if ($updatedBody !== null) {
+                    $updateData['body'] = $updatedBody;
+                }
+                $current->update($updateData);
 
                 return $state === 'APPROVED';
             });

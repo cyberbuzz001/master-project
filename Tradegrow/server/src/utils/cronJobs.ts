@@ -25,6 +25,7 @@ let misSquareOffTimeout: NodeJS.Timeout | null = null;
 let alertExpiryInterval: NodeJS.Timeout | null = null;
 let preMarketReportTimeout: NodeJS.Timeout | null = null;
 let postMarketReportTimeout: NodeJS.Timeout | null = null;
+let ledgerReconciliationTimeout: NodeJS.Timeout | null = null;
 
 /**
  * Checks and auto-renews Fyers Access Token automatically in the background
@@ -290,6 +291,39 @@ export function startCronJobs(getAccessToken: () => string) {
   startTokenExpiryCheck(getAccessToken);
   scheduleMorningReminder(getAccessToken);
   startFyersAutoRenewalCheck();
+  schedulePreMarketScripMasterSync();
+}
+
+let scripMasterSyncTimeout: NodeJS.Timeout | null = null;
+
+/**
+ * Schedule the daily 08:00 AM IST pre-market scrip master sync.
+ * Downloads the latest NSE/BSE security masters and option contracts into PostgreSQL instruments table.
+ */
+function schedulePreMarketScripMasterSync() {
+  const msUntilRun = getMsUntilISTTime(8, 0);
+  const hoursUntil = (msUntilRun / 1000 / 60 / 60).toFixed(1);
+  console.log(`[CronJobs] 📊 Pre-market scrip master sync scheduled in ${hoursUntil}h (08:00 AM IST next trading day).`);
+
+  scripMasterSyncTimeout = setTimeout(async () => {
+    try {
+      console.log('[CronJobs] 🌅 Running scheduled 08:00 AM IST Pre-Market Scrip Master Sync...');
+      const { InstrumentMasterService } = await import('../marketData/InstrumentMasterService');
+      await InstrumentMasterService.getInstance().syncPreMarketScripMaster();
+      console.log('[CronJobs] ✅ Pre-market scrip master sync completed successfully.');
+    } catch (err: any) {
+      console.error('[CronJobs] ❌ Pre-market scrip master sync failed:', err.message);
+    }
+    // Re-schedule for next trading day
+    schedulePreMarketScripMasterSync();
+  }, msUntilRun);
+}
+
+/**
+ * Start the standalone pre-market scrip master sync job (runs daily at 08:00 AM IST).
+ */
+export function startPreMarketScripMasterJob() {
+  schedulePreMarketScripMasterSync();
 }
 
 let expirySettlementTimeout: NodeJS.Timeout | null = null;
@@ -453,6 +487,156 @@ export function startAiResearchSchedulerJob() {
 }
 
 /**
+ * Run comprehensive End-of-Day Ledger & Margin Invariance Reconciliation.
+ * Checks:
+ * 1. Cash balance drift: ABS(w.cash_balance - latest_ledger.balance_after) <= 0.01
+ * 2. Margin reservation drift: ABS(w.used_margin - recomputed_margin) <= 0.01
+ * 
+ * If any discrepancy is found, emits an alert via createAdminNotification and logs.
+ */
+export async function runDailyLedgerReconciliation(): Promise<{
+  totalChecked: number;
+  cleanCount: number;
+  driftCount: number;
+  drifts: Array<{
+    userId: string;
+    username: string;
+    cashDiff: number;
+    marginDiff: number;
+    isCashDrift: boolean;
+    isMarginDrift: boolean;
+    [key: string]: any;
+  }>;
+}> {
+  console.log('[LedgerInvariance] 🔍 Starting EOD Ledger & Margin Invariance Audit...');
+  const { query } = await import('../db/schema');
+  const { VirtualWalletLedger } = await import('../trading/VirtualWalletLedger');
+  const { createAdminNotification } = await import('./adminNotifications');
+
+  const rows = await query<any>(`
+    SELECT 
+      w.user_id,
+      w.cash_balance,
+      w.used_margin,
+      u.username,
+      u.email,
+      latest_ledger.balance_after AS ledger_balance,
+      latest_ledger.id AS latest_ledger_id,
+      latest_ledger.created_at AS latest_ledger_at
+    FROM virtual_wallets w
+    JOIN users u ON u.id = w.user_id
+    LEFT JOIN LATERAL (
+      SELECT balance_after, id, created_at
+      FROM wallet_ledger
+      WHERE user_id = w.user_id
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1
+    ) latest_ledger ON true
+  `);
+
+  let cleanCount = 0;
+  let driftCount = 0;
+  const drifts: any[] = [];
+
+  for (const row of rows) {
+    const userId = row.user_id;
+    const cashBalance = parseFloat(row.cash_balance || '0');
+    const usedMargin = parseFloat(row.used_margin || '0');
+
+    let cashDiff = 0;
+    if (row.ledger_balance !== null && row.ledger_balance !== undefined) {
+      const ledgerBalance = parseFloat(row.ledger_balance);
+      cashDiff = Math.abs(cashBalance - ledgerBalance);
+    }
+
+    // Recompute used margin dynamically from current open positions + pending orders
+    let recomputedMargin = 0;
+    try {
+      recomputedMargin = await VirtualWalletLedger.recomputeUsedMarginForUser(userId);
+    } catch (e: any) {
+      console.warn(`[LedgerInvariance] Margin recompute failed for user ${userId}:`, e.message);
+      recomputedMargin = usedMargin;
+    }
+    const marginDiff = Math.abs(usedMargin - recomputedMargin);
+
+    const isCashDrift = cashDiff > 0.01;
+    const isMarginDrift = marginDiff > 0.01;
+
+    if (isCashDrift || isMarginDrift) {
+      driftCount++;
+      const driftInfo = {
+        userId,
+        username: row.username,
+        email: row.email,
+        cashBalance,
+        ledgerBalance: row.ledger_balance !== null ? parseFloat(row.ledger_balance) : null,
+        cashDiff: Number(cashDiff.toFixed(2)),
+        usedMargin,
+        recomputedMargin: Number(recomputedMargin.toFixed(2)),
+        marginDiff: Number(marginDiff.toFixed(2)),
+        isCashDrift,
+        isMarginDrift,
+        latestLedgerId: row.latest_ledger_id,
+        latestLedgerAt: row.latest_ledger_at
+      };
+      drifts.push(driftInfo);
+
+      console.warn(
+        `[LedgerInvariance] 🚨 DRIFT DETECTED for user ${userId} (${row.username}): ` +
+        `CashDiff=₹${cashDiff.toFixed(2)}, MarginDiff=₹${marginDiff.toFixed(2)}`
+      );
+
+      await createAdminNotification('LEDGER_INVARIANCE_DRIFT', userId, {
+        ...driftInfo,
+        timestamp: new Date().toISOString()
+      }).catch((e: any) => console.error('[LedgerInvariance] Failed to send admin notification:', e.message));
+    } else {
+      cleanCount++;
+    }
+  }
+
+  console.log(`[LedgerInvariance] ✅ Audit complete. Checked: ${rows.length}, Clean: ${cleanCount}, Drifts: ${driftCount}`);
+  if (driftCount > 0) {
+    sendTelegramAlert(
+      `⚠️ <b>Ledger Invariance Alert</b>\n` +
+      `EOD Reconciliation found <b>${driftCount}</b> user account(s) with balance/margin drift.\n` +
+      `Check Admin Dashboard for full discrepancy logs.`
+    ).catch(() => {});
+  }
+
+  return {
+    totalChecked: rows.length,
+    cleanCount,
+    driftCount,
+    drifts
+  };
+}
+
+/**
+ * Schedule automated daily Ledger Reconciliation (15:45 IST Mon-Fri, 15 minutes after equity market close).
+ */
+function scheduleDailyLedgerReconciliation() {
+  const msUntilRun = getMsUntilISTTime(15, 45);
+  console.log(`[CronJobs] ⚖️ Scheduled Daily Ledger Reconciliation in ${(msUntilRun / 1000 / 60 / 60).toFixed(1)}h (15:45 IST next trading day).`);
+
+  ledgerReconciliationTimeout = setTimeout(async () => {
+    try {
+      await runDailyLedgerReconciliation();
+    } catch (err: any) {
+      console.error('[CronJobs] Daily Ledger Reconciliation failed:', err.message);
+    }
+    scheduleDailyLedgerReconciliation();
+  }, msUntilRun);
+}
+
+/**
+ * Start the daily Ledger Reconciliation scheduler.
+ */
+export function startDailyLedgerReconciliationJob() {
+  scheduleDailyLedgerReconciliation();
+}
+
+/**
  * Gracefully stop all cron jobs (for clean server shutdown).
  */
 export function stopCronJobs() {
@@ -466,6 +650,7 @@ export function stopCronJobs() {
   if (alertExpiryInterval) clearInterval(alertExpiryInterval);
   if (preMarketReportTimeout) clearTimeout(preMarketReportTimeout);
   if (postMarketReportTimeout) clearTimeout(postMarketReportTimeout);
+  if (ledgerReconciliationTimeout) clearTimeout(ledgerReconciliationTimeout);
   console.log('[CronJobs] 🛑 All cron jobs stopped.');
 }
 

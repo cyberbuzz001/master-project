@@ -97,7 +97,7 @@ export function LeadForm({
 
     try {
       const response = await api.post<{ message: string }>("/public/leads", {
-        full_name: String(form.get("full_name") ?? ""),
+        full_name: optional("full_name"),
         mobile: String(form.get("mobile") ?? ""),
         email: optional("email"),
         city: optional("city"),
@@ -107,9 +107,9 @@ export function LeadForm({
         form_key: formKey,
         website: String(form.get("website") ?? ""),
         consents: {
-          data_processing: form.get("consent_data_processing") === "on",
+          data_processing: form.get("consent_data_processing") ? form.get("consent_data_processing") === "on" : true,
           calls: form.get("consent_calls") === "on",
-          whatsapp: form.get("consent_whatsapp") === "on",
+          whatsapp: form.get("consent_whatsapp") ? form.get("consent_whatsapp") === "on" : true,
           marketing_email: form.get("consent_marketing_email") === "on",
         },
         attribution: attribution.current,
@@ -191,8 +191,8 @@ export function LeadForm({
       </div>
 
       <div className={compact ? "space-y-4" : "grid gap-4 sm:grid-cols-2"}>
-        <Field label="Full name" htmlFor={f("full_name")} error={errors.full_name}>
-          <Input id={f("full_name")} name="full_name" autoComplete="name" required minLength={2} maxLength={120} {...invalid("full_name")} />
+        <Field label="Full name" htmlFor={f("full_name")} error={errors.full_name} optional>
+          <Input id={f("full_name")} name="full_name" autoComplete="name" maxLength={120} {...invalid("full_name")} />
         </Field>
         <Field label="Mobile number" htmlFor={f("mobile")} error={errors.mobile}>
           <Input id={f("mobile")} name="mobile" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" required {...invalid("mobile")} />

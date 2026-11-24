@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Domain\Communications\HostingerMailTransport;
 use App\Domain\Identity\RbacSynchronizer;
 use App\Http\Responses\OfficeLogoutResponse;
 use App\Models\User;
@@ -14,6 +15,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -41,6 +43,14 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Import::class, ImportPolicy::class);
 
         FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.head'));
+
+        Mail::extend('hostinger', function (array $config = []) {
+            return new HostingerMailTransport(
+                apiToken: (string) config('mail.mailers.hostinger.token', env('HOSTINGER_MAIL_API_TOKEN')),
+                noreplyMailboxId: (string) config('mail.mailers.hostinger.noreply_mailbox_id', env('HOSTINGER_MAIL_NOREPLY_MAILBOX_ID', 'ACcddb3592086bbc69279c0a455288')),
+                supportMailboxId: (string) config('mail.mailers.hostinger.support_mailbox_id', env('HOSTINGER_MAIL_SUPPORT_MAILBOX_ID', 'AC64ef67d3389f7859cf1511b80867'))
+            );
+        });
 
         $this->configureRateLimiting();
     }

@@ -79,3 +79,26 @@ Artisan::command('crm:activate-trials', function (TrialLifecycleService $service
     $this->info('Activated '.$service->activateApprovedTrials().' approved trials.');
 })->purpose('Activate approved trials during their trading session and schedule their review');
 Schedule::command('crm:activate-trials')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+
+// Automated AI Research Report Generation & Multi-Channel Distribution
+Schedule::command('research:generate-and-distribute --type=pre_market --symbol=NIFTY50 --template=daily_levels --auto-publish --force-dispatch')
+    ->weekdays()
+    ->at('08:30')
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('research:generate-and-distribute --type=intraday --symbol=NIFTY50 --template=daily_levels --auto-publish --force-dispatch')
+    ->weekdays()
+    ->at('11:30')
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('research:generate-and-distribute --type=post_market --symbol=NIFTY50 --template=research_report_ready --auto-publish --force-dispatch')
+    ->weekdays()
+    ->at('16:00')
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping()
+    ->onOneServer();
+
