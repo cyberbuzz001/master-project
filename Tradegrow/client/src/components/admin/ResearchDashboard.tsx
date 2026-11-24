@@ -290,6 +290,26 @@ export function ResearchDashboard({ token }: { token: string }) {
     }
   }
 
+  // Quick Load Indian Index / Stock Preset
+  async function quickLoadSymbol(sym: string) {
+    setSearch(sym);
+    setSearching(true);
+    setError('');
+    try {
+      const data = await request(`/instruments?q=${encodeURIComponent(sym)}`);
+      if (alive.current && data.instruments && data.instruments.length > 0) {
+        await fetchSnapshot(data.instruments[0]);
+      } else {
+        // Fallback search
+        await searchInstruments();
+      }
+    } catch (e) {
+      if (alive.current && (e as Error).name !== 'AbortError') setError((e as Error).message);
+    } finally {
+      if (alive.current) setSearching(false);
+    }
+  }
+
   // Load Verified Snapshot
   async function fetchSnapshot(instrument: Instrument) {
     setFetching(true);
@@ -636,10 +656,29 @@ export function ResearchDashboard({ token }: { token: string }) {
               {lang === 'en' ? 'Signal Configuration' : 'सिग्नल कॉन्फ़िगरेशन'}
             </h2>
 
+            {/* Quick Instrument Presets */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] text-[#9CA3AF] uppercase font-bold tracking-wider">
+                {lang === 'en' ? 'Quick Indian Index & Stock Presets' : 'त्वरित इंडेक्स व स्टॉक चयन'}
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'RELIANCE', 'HDFCBANK', 'TCS', 'INFY', 'TATAMOTORS'].map(sym => (
+                  <button
+                    key={sym}
+                    type="button"
+                    onClick={() => quickLoadSymbol(sym)}
+                    className="px-2.5 py-1 rounded bg-[#0A0E17] border border-[#1E293B] text-xs font-semibold text-gray-300 hover:border-emerald-500 hover:text-emerald-400 transition"
+                  >
+                    {sym}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Instrument Search */}
             <div className="space-y-2">
               <label className="text-xs text-[#9CA3AF]">
-                {lang === 'en' ? 'Search Stock or Option' : 'स्टॉक या ऑप्शन सर्च करें'}
+                {lang === 'en' ? 'Or Custom Stock / Option Contract' : 'या कस्टम स्टॉक / ऑप्शन कॉन्ट्रैक्ट'}
               </label>
               <div className="flex gap-2">
                 <input
@@ -826,6 +865,25 @@ export function ResearchDashboard({ token }: { token: string }) {
                     <span>Suggested Lots: <strong className="text-white font-mono">{quantResult.signal.suggestedLots}</strong> ({quantResult.signal.suggestedQuantity} units)</span>
                     <span>Max Risk: <strong className="text-red-400 font-mono">₹{money(quantResult.signal.riskAmount)}</strong></span>
                     <span>Reward/Risk: <strong className="text-emerald-400 font-mono">{quantResult.signal.rewardRiskRatio}R</strong></span>
+                  </div>
+
+                  {/* 1-Click Fast Sync & Broadcast to Expert Stocks CRM */}
+                  <div className="pt-3 border-t border-[#1E293B] flex flex-wrap items-center justify-between gap-3 bg-[#111622]/60 p-3 rounded-lg">
+                    <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF]">
+                      <Send size={14} className="text-emerald-400" />
+                      <span>{lang === 'en' ? 'Distribute to WhatsApp & Email' : 'वॉट्सऐप व ईमेल पर भेजें'}</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={syncingCrm}
+                      onClick={() => syncToExpertCrm(quantResult.id || 'rep_latest')}
+                      className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs hover:bg-emerald-400 transition-colors disabled:opacity-40 shadow-sm"
+                    >
+                      <Send size={14} />
+                      {syncingCrm
+                        ? (lang === 'en' ? 'Broadcasting...' : 'भेजा जा रहा है...')
+                        : (lang === 'en' ? '⚡ Publish & Broadcast to Expert Stocks CRM' : 'एक्सपर्ट सीआरएम पर तुरंत भेजें')}
+                    </button>
                   </div>
                 </div>
 
