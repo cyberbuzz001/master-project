@@ -2619,12 +2619,13 @@ router.post('/positions/:id/edit', authenticateToken, checkPermission('POSITIONS
 
       await client.query(
         `INSERT INTO wallet_ledger (id, transaction_id, user_id, transaction_type, amount, balance_before, balance_after, reference_id, created_by, metadata)
-         VALUES ($1, $2, $3, 'ADMIN_POSITION_CORRECTION', $4, $5, $6, $7, $8, $9)`,
+         VALUES ($1, $2, $3, 'ADMIN_ADJUSTMENT', $4, $5, $6, $7, $8, $9)`,
         [
           'led_' + generateUUID(), generateUUID(), pos.user_id,
           Math.abs(nQty * avgPx - oldQty * oldAvgPx), currentCash, currentCash,
           positionId, req.user!.userId,
           JSON.stringify({
+            adjustmentType: 'ADMIN_POSITION_CORRECTION',
             symbol: pos.symbol,
             oldNetQty: oldQty,
             newNetQty: nQty,
