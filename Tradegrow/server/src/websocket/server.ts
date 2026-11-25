@@ -286,48 +286,71 @@ export function setupWebSocketServer(httpServer: Server): WebSocketServer {
     }
   });
 
-  // High-Speed O(1) Fan-Out: Broadcast market ticks to matching subscribers only
+  // High-Speed O(1) Fan-Out with 200ms UI Tick Coalescing:
+  // Keeps the latest tick per instrumentToken and flushes to matching WebSocket subscribers
+  // every WS_TICK_COALESCE_MS (default 200ms), cutting JSON.stringify & ws.send CPU/GC overhead
+  // under high-frequency market feeds without delaying ExecutionEngine (which reads MarketDataEngine directly).
+  const COALESCE_MS = Math.max(50, parseInt(process.env.WS_TICK_COALESCE_MS || '200', 10) || 200);
+  const pendingTicks = new Map<string, MarketTick>();
+
   MarketDataEngine.getInstance().onTick((tick) => {
-    const payload = JSON.stringify({ type: 'MARKET_TICK', data: tick });
-    const targetClients = new Set<ExtendedWebSocket>();
-
-    // Collect subscribers for token and all aliases
-    const directSubs = subscriptionIndex.getSubscribers(tick.instrumentToken);
-    if (directSubs) directSubs.forEach(c => targetClients.add(c));
-
-    const tickAliases = SymbologyNormalizer.normalizeToken(tick.instrumentToken);
-    if (tick.symbol) {
-      const symAliases = SymbologyNormalizer.normalizeToken(tick.symbol);
-      symAliases.forEach(a => tickAliases.push(a));
-    }
-
-    for (const alias of tickAliases) {
-      const aliasSubs = subscriptionIndex.getSubscribers(alias);
-      if (aliasSubs) aliasSubs.forEach(c => targetClients.add(c));
-    }
-
-    // Broadcast to targeted subscriber clients with backpressure guard
-    targetClients.forEach((client: ExtendedWebSocket) => {
-      if (client.readyState === WebSocket.OPEN) {
-        try {
-          // If a client socket is severely hung (>1MB backlog), terminate to release V8 memory
-          if (client.bufferedAmount > 1024 * 1024) {
-            client.terminate();
-            return;
-          }
-          // Backpressure check: Skip frame if client write buffer is backlogged (>128KB)
-          if (client.bufferedAmount > 128 * 1024) {
-            totalDroppedFrames++;
-            return;
-          }
-          client.send(payload);
-          totalMessagesBroadcast++;
-        } catch (err: any) {
-          // Suppress send errors for dead connections
-        }
-      }
-    });
+    pendingTicks.set(tick.instrumentToken, tick);
   });
+
+  const flushTicksInterval = setInterval(() => {
+    if (pendingTicks.size === 0 || wss.clients.size === 0) {
+      pendingTicks.clear();
+      return;
+    }
+
+    const batch = Array.from(pendingTicks.values());
+    pendingTicks.clear();
+
+    for (const tick of batch) {
+      const targetClients = new Set<ExtendedWebSocket>();
+
+      // Collect subscribers for token and all aliases
+      const directSubs = subscriptionIndex.getSubscribers(tick.instrumentToken);
+      if (directSubs) directSubs.forEach(c => targetClients.add(c));
+
+      const tickAliases = SymbologyNormalizer.normalizeToken(tick.instrumentToken);
+      if (tick.symbol) {
+        const symAliases = SymbologyNormalizer.normalizeToken(tick.symbol);
+        symAliases.forEach(a => tickAliases.push(a));
+      }
+
+      for (const alias of tickAliases) {
+        const aliasSubs = subscriptionIndex.getSubscribers(alias);
+        if (aliasSubs) aliasSubs.forEach(c => targetClients.add(c));
+      }
+
+      if (targetClients.size === 0) continue;
+
+      const payload = JSON.stringify({ type: 'MARKET_TICK', data: tick });
+
+      // Broadcast to targeted subscriber clients with backpressure guard
+      targetClients.forEach((client: ExtendedWebSocket) => {
+        if (client.readyState === WebSocket.OPEN) {
+          try {
+            // If a client socket is severely hung (>1MB backlog), terminate to release V8 memory
+            if (client.bufferedAmount > 1024 * 1024) {
+              client.terminate();
+              return;
+            }
+            // Backpressure check: Skip frame if client write buffer is backlogged (>128KB)
+            if (client.bufferedAmount > 128 * 1024) {
+              totalDroppedFrames++;
+              return;
+            }
+            client.send(payload);
+            totalMessagesBroadcast++;
+          } catch (err: any) {
+            // Suppress send errors for dead connections
+          }
+        }
+      });
+    }
+  }, COALESCE_MS);
 
   // ── Admin Event Bus → WebSocket Fan-Out ─────────────────────────────────
   adminEventBus.onAllEvents((event: AdminEvent) => {
@@ -366,7 +389,11 @@ export function setupWebSocketServer(httpServer: Server): WebSocketServer {
     });
   }, 30000);
 
-  wss.on('close', () => clearInterval(pingInterval));
+  wss.on('close', () => {
+    clearInterval(pingInterval);
+    clearInterval(flushTicksInterval);
+    pendingTicks.clear();
+  });
 
   return wss;
 }
