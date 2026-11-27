@@ -17,6 +17,7 @@ use App\Models\WorkflowRun;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
 
 class AutomationWorkflowEngine
@@ -368,18 +369,18 @@ class AutomationWorkflowEngine
             $recipientEmail = $client?->email ?? $lead?->email;
             if ($recipientEmail && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
                 try {
-                    \Illuminate\Support\Facades\Mail::raw(
+                    Mail::raw(
                         "Dear {$recipientName},\n\n"
-                        . "Your fresh advisory research update is ready: {$callTitle}\n\n"
-                        . "Key Technical Levels & Advisory Parameters:\n"
-                        . "• Instrument: " . ($firstRec?->instrument ?? $version->title) . "\n"
-                        . "• Support: " . ($firstRec ? (string) $firstRec->entry_low : 'Market Ref') . "\n"
-                        . "• Resistance: " . ($firstRec && ! empty($firstRec->targets) ? (string) $firstRec->targets[0] : 'Open Target') . "\n"
-                        . "• Stop Loss: " . ($firstRec ? (string) $firstRec->stop_loss : 'Risk Horizon') . "\n\n"
-                        . "Access your complete research report and regulatory disclosures at:\n{$portalLink}\n\n"
-                        . "Warm regards,\n"
-                        . "Expert Stocks Research Desk\n"
-                        . "SEBI Reg. No: INH000008921 | https://expertstocks.in",
+                        ."Your fresh advisory research update is ready: {$callTitle}\n\n"
+                        ."Key Technical Levels & Advisory Parameters:\n"
+                        .'• Instrument: '.($firstRec?->instrument ?? $version->title)."\n"
+                        .'• Support: '.($firstRec ? (string) $firstRec->entry_low : 'Market Ref')."\n"
+                        .'• Resistance: '.($firstRec && ! empty($firstRec->targets) ? (string) $firstRec->targets[0] : 'Open Target')."\n"
+                        .'• Stop Loss: '.($firstRec ? (string) $firstRec->stop_loss : 'Risk Horizon')."\n\n"
+                        ."Access your complete research report and regulatory disclosures at:\n{$portalLink}\n\n"
+                        ."Warm regards,\n"
+                        ."Expert Stocks Research Desk\n"
+                        .'SEBI Reg. No: INH000008921 | https://expertstocks.in',
                         function ($message) use ($recipientEmail, $recipientName, $callTitle) {
                             $message->to($recipientEmail, $recipientName)
                                 ->from('noreply@expertstocks.in', 'Expert Stocks Consultancy')
@@ -400,7 +401,7 @@ class AutomationWorkflowEngine
                         'sent_at' => now(),
                     ]);
                 } catch (\Throwable $mailEx) {
-                    \Illuminate\Support\Facades\Log::warning("Email notification error for {$recipientEmail}: " . $mailEx->getMessage());
+                    Log::warning("Email notification error for {$recipientEmail}: ".$mailEx->getMessage());
                 }
             }
 
@@ -408,10 +409,14 @@ class AutomationWorkflowEngine
         }
         $template = match ($action->action_type) {
             'send_intro_whatsapp' => 'adv_lead_welcome',
+            'send_educational_pdf' => 'educational_material',
             'send_demo_reminder' => 'trial_day1_review',
             'send_trial_activation' => 'free_trial_activation',
             'send_trial_review' => 'trial_day1_review',
+            'send_trial_completion' => 'trial_completion_followup',
             'send_appointment_reminder' => 'appointment_confirmation',
+            'send_subscription_renewal' => 'subscription_expiry',
+            'escalate_support_ticket' => 'support_ticket_acknowledged',
             default => throw new InvalidArgumentException('Unsupported scheduled action type.'),
         };
 
@@ -422,7 +427,9 @@ class AutomationWorkflowEngine
             'expert_stocks_intro_v1' => 'adv_lead_welcome',
             'esc_appointment_reminder_v1' => 'appointment_confirmation',
         ];
-        $templateName = $templateKeyMap[$templateName] ?? $templateName;
+        if (! MessageTemplate::where('channel', 'whatsapp')->where(fn ($q) => $q->where('key', $templateName)->orWhere('provider_template_name', $templateName))->exists()) {
+            $templateName = $templateKeyMap[$templateName] ?? $templateName;
+        }
 
         $parameters = $payload['parameters'] ?? [$action->lead->full_name];
         if ($templateName === 'free_trial_activation') {

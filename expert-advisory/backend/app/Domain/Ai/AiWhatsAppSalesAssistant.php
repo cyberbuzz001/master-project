@@ -142,9 +142,9 @@ class AiWhatsAppSalesAssistant
 
         $responsePayload = null;
         if (! $isExplicitMenu) {
-            if ($currentState === 'AWAITING_DEMO_SEGMENT') {
+            if (in_array($currentState, ['AWAITING_DEMO_SEGMENT', 'DEMO_REQUESTED'], true)) {
                 $responsePayload = $this->handleDemoSegmentSelection($lead, $conversation, $cleanText, $language);
-            } elseif ($currentState === 'AWAITING_APPOINTMENT_TIME') {
+            } elseif (in_array($currentState, ['AWAITING_APPOINTMENT_TIME', 'APPOINTMENT_REQUESTED'], true)) {
                 $responsePayload = $this->handleAppointmentReschedule($lead, $conversation, $cleanText, $language);
             } elseif ($currentState === 'AWAITING_TICKET_DETAILS') {
                 $responsePayload = $this->handleCreateSupportTicket($lead, $conversation, $cleanText, $language);
@@ -265,7 +265,7 @@ class AiWhatsAppSalesAssistant
                 ."4️⃣ *मेरा अकाउंट, KYC और ट्रायल स्टेटस*\n"
                 ."5️⃣ *सपोर्ट टिकट / बिलिंग सहायता*\n"
                 ."6️⃣ *मानव प्रतिनिधि (Agent) से बात करें*\n\n"
-                ."किसी भी समय मेनू के लिए *Menu*, भाषा के लिए *English*, या बंद करने के लिए *STOP* लिखें।";
+                .'किसी भी समय मेनू के लिए *Menu*, भाषा के लिए *English*, या बंद करने के लिए *STOP* लिखें।';
 
             return ['reply_text' => $text, 'next_state' => 'MAIN_MENU'];
         }
@@ -278,7 +278,7 @@ class AiWhatsAppSalesAssistant
             ."4️⃣ *My Account, Trial & KYC Status*\n"
             ."5️⃣ *Raise Support Ticket / Billing Help*\n"
             ."6️⃣ *Speak With Human Agent*\n\n"
-            ."Reply *Hindi* for हिंदी, *Menu* anytime, or *STOP* to opt out.";
+            .'Reply *Hindi* for हिंदी, *Menu* anytime, or *STOP* to opt out.';
 
         return [
             'reply_text' => $text,
@@ -376,12 +376,12 @@ class AiWhatsAppSalesAssistant
         }
 
         $reply = $lang === 'hi'
-            ? "आपका फ्री रिसर्च डेमो अनुरोध दर्ज हो गया है (Ref: *{$trial->trial_code}*)।\n\nकृपया अपना पसंदीदा सेगमेंट चुनें:\n• *Index Options* (Nifty / BankNifty)\n• *Equity Cash* (Intraday / Positional)\n• *Commodity* (MCX Gold / Crude)\n\nया मुख्य मेनू के लिए *Menu* लिखें।"
-            : "Your Complimentary Research Demo request has been registered (Ref: *{$trial->trial_code}*).\n\nWhich market segment would you like to try? Tap below or reply with:\n• *Index Options* (Nifty / BankNifty)\n• *Equity Cash* (Stocks)\n• *Commodity* (MCX)";
+            ? "आपका फ्री रिसर्च डेमो अनुरोध मिला है (Ref: *{$trial->trial_code}*)। हमारी टीम पात्रता जांच कर सक्रियण की पुष्टि करेगी।\n\nकृपया अपना पसंदीदा सेगमेंट चुनें:\n• *Index Options* (Nifty / BankNifty)\n• *Equity Cash* (Intraday / Positional)\n• *Commodity* (MCX Gold / Crude)\n\nया मुख्य मेनू के लिए *Menu* लिखें।"
+            : "Your Complimentary Research Demo request has been received (Ref: *{$trial->trial_code}*). Our team will confirm eligibility and activation.\n\nWhich market segment would you like to try? Tap below or reply with:\n• *Index Options* (Nifty / BankNifty)\n• *Equity Cash* (Stocks)\n• *Commodity* (MCX)";
 
         return [
             'reply_text' => $reply,
-            'next_state' => 'AWAITING_DEMO_SEGMENT',
+            'next_state' => 'DEMO_REQUESTED',
             'interactive' => [
                 'type' => 'buttons',
                 'buttons' => [
@@ -466,12 +466,12 @@ class AiWhatsAppSalesAssistant
         $formattedSlot = $slot->format('d M Y, h:i A').' IST';
 
         $reply = $lang === 'hi'
-            ? "धन्यवाद! आपका कॉल अपॉइंटमेंट अनुरोध दर्ज हो गया है:\n\n📅 प्रस्तावित समय: *{$formattedSlot}*\n📋 रेफरेंस: *{$appointment->appointment_code}*\n\nयदि आप समय बदलना चाहते हैं, तो कृपया अपना पसंदीदा समय लिखें (जैसे *Today 4 PM* या *Tomorrow 11 AM*)।"
-            : "Thank you! Your consultation call request has been scheduled:\n\n📅 Proposed Slot: *{$formattedSlot}*\n📋 Ref: *{$appointment->appointment_code}*\n\nOur specialist will connect with you shortly. Want a different time? Just reply with your preferred time (e.g., *Today 4 PM* or *Tomorrow 11:30 AM*), or reply *Menu*.";
+            ? "धन्यवाद! आपका कॉल अपॉइंटमेंट अनुरोध मिला है:\n\n📅 प्रस्तावित समय: *{$formattedSlot}*\n📋 रेफरेंस: *{$appointment->appointment_code}*\n\nयदि आप समय बदलना चाहते हैं, तो कृपया अपना पसंदीदा समय लिखें (जैसे *Today 4 PM* या *Tomorrow 11 AM*)।"
+            : "Thank you! Your consultation appointment request has been received:\n\n📅 Proposed Slot: *{$formattedSlot}*\n📋 Ref: *{$appointment->appointment_code}*\n\nOur specialist will connect with you shortly. Want a different time? Just reply with your preferred time (e.g., *Today 4 PM* or *Tomorrow 11:30 AM*), or reply *Menu*.";
 
         return [
             'reply_text' => $reply,
-            'next_state' => 'AWAITING_APPOINTMENT_TIME',
+            'next_state' => 'APPOINTMENT_REQUESTED',
         ];
     }
 
@@ -607,12 +607,12 @@ class AiWhatsAppSalesAssistant
             $lines[] = "📋 *Onboarding:* {$onboard}";
             $lines[] = "💎 *Subscription:* {$subText}";
         } else {
-            $lines[] = "👤 *Lead Status:* ".strtoupper($lead->status ?? 'NEW');
-            $lines[] = "🪪 *KYC / Onboarding:* Not started yet (available after plan/trial activation)";
+            $lines[] = '👤 *Lead Status:* '.strtoupper($lead->status ?? 'NEW');
+            $lines[] = '🪪 *KYC / Onboarding:* Not started yet (available after plan/trial activation)';
         }
 
         if ($trial) {
-            $lines[] = "🎯 *Free Trial:* {$trial->trial_code} — *".strtoupper($trial->status)."* (Till ".($trial->end_date?->format('d M Y') ?? '—').")";
+            $lines[] = "🎯 *Free Trial:* {$trial->trial_code} — *".strtoupper($trial->status).'* (Till '.($trial->end_date?->format('d M Y') ?? '—').')';
         }
         if ($openTicket) {
             $lines[] = "🎫 *Open Ticket:* {$openTicket->ticket_number} ({$openTicket->status})";
@@ -746,11 +746,11 @@ class AiWhatsAppSalesAssistant
             'occurred_at' => now(),
         ]);
 
-        $this->notifyOfficeStaff("WhatsApp Human Agent Requested", "{$lead->full_name} ({$lead->mobile}) requested a human executive in WhatsApp Inbox.");
+        $this->notifyOfficeStaff('WhatsApp Human Agent Requested', "{$lead->full_name} ({$lead->mobile}) requested a human executive in WhatsApp Inbox.");
 
         $reply = $lang === 'hi'
-            ? "मैं आपकी बातचीत सीधे हमारे वरिष्ठ सलाहकार *{$agentName}* से जोड़ रहा हूँ। वे शीघ्र ही इसी चैट पर आपसे संपर्क करेंगे।\n\n(यदि आप दोबारा ऑटोमेटेड असिस्टेंट से बात करना चाहें, तो *RESUME AI* लिखें।)"
-            : "I am connecting you directly with our senior executive *{$agentName}*. Automated responses are paused so they can assist you personally here shortly.\n\n_(Type *RESUME AI* anytime if you want the automated assistant back.)_";
+            ? "मैं आपकी बातचीत सीधे हमारे वरिष्ठ सलाहकार *{$agentName}* से जोड़ रहा हूँ। हमारी AI सेवा को विराम दे दिया गया है ताकि वे शीघ्र ही इसी चैट पर आपसे संपर्क कर सकें।\n\n(यदि आप दोबारा ऑटोमेटेड असिस्टेंट से बात करना चाहें, तो *RESUME AI* लिखें।)"
+            : "I am connecting you directly with our senior executive *{$agentName}*. Automated AI responses have been paused so they can assist you personally here shortly.\n\n_(Type *RESUME AI* anytime if you want the automated assistant back.)_";
 
         return [
             'reply_text' => $reply,
@@ -805,6 +805,14 @@ class AiWhatsAppSalesAssistant
             return ['reply_text' => $reply, 'next_state' => 'ASKING_QUESTIONS'];
         }
 
+        if (str_contains($normalized, 'pdf') || str_contains($normalized, 'educat') || str_contains($normalized, 'guide') || str_contains($normalized, 'learn') || str_contains($normalized, 'शैक्षिक') || str_contains($normalized, 'पीडीएफ')) {
+            $reply = $lang === 'hi'
+                ? "📚 *शैक्षिक PDF और मार्केट गाइड:*\nआप हमारी निःशुल्क शैक्षिक सामग्री और जोखिम प्रबंधन गाइड यहाँ पढ़ सकते हैं:\n🔗 https://expertstocks.in/resources\n\nयदि आप 2-दिवसीय रिसर्च डेमो देखना चाहते हैं तो *1* लिखें, या मुख्य मेनू के लिए *Menu* लिखें।"
+                : "📚 *Educational PDFs & Market Learning Library:*\nAccess our free educational guides on risk management, derivatives basics, and market discipline at:\n🔗 https://expertstocks.in/resources\n\nReply *1* to request a 2-Day Free Demo or *Menu* for all options.";
+
+            return ['reply_text' => $reply, 'next_state' => 'ASKING_QUESTIONS'];
+        }
+
         if (str_contains($normalized, 'signal') || str_contains($normalized, 'research') || str_contains($normalized, 'report') || str_contains($normalized, 'timing') || str_contains($normalized, 'capital')) {
             $reply = $lang === 'hi'
                 ? "📈 *रिसर्च और सिग्नल डिलीवरी:*\n• प्री-मार्केट लेवल (9:00 AM IST से पहले), इंट्राडे और पोज़िशनल रिसर्च अलर्ट सीधे WhatsApp, ईमेल और पोर्टल पर भेजे जाते हैं।\n• प्रत्येक कॉल में एंट्री रेंज, स्टॉप-लॉस और टारगेट होते हैं।\n\nफ्री डेमो देखने के लिए *1* लिखें।"
@@ -842,9 +850,9 @@ class AiWhatsAppSalesAssistant
                 ->values()
                 ->all();
 
-            $systemPrompt = "You are the official WhatsApp Customer Service & Advisory Desk Assistant for Expert Stocks Consultancy (India). "
-                ."Be concise (max 120 words), polite, and helpful. Answer in ".($lang === 'hi' ? 'Hindi' : 'English').". "
-                ."Never promise guaranteed returns, 100% accuracy, or fixed profits (SEBI RA Regulations 2014). "
+            $systemPrompt = 'You are the official WhatsApp Customer Service & Advisory Desk Assistant for Expert Stocks Consultancy (India). '
+                .'Be concise (max 120 words), polite, and helpful. Answer in '.($lang === 'hi' ? 'Hindi' : 'English').'. '
+                .'Never promise guaranteed returns, 100% accuracy, or fixed profits (SEBI RA Regulations 2014). '
                 ."If the user wants a demo tell them to reply '1', for a call reply '2', for pricing reply '3', for account/KYC status reply '4', for a support ticket reply '5', or for a human agent reply '6'.";
 
             $model = config("ai.providers.{$provider->name()}.default_model", 'gpt-4o-mini');

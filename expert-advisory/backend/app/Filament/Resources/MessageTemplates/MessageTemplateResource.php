@@ -72,9 +72,32 @@ class MessageTemplateResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('name')->searchable(), TextColumn::make('key')->searchable(), TextColumn::make('channel')->badge(),
-            TextColumn::make('status')->badge(), TextColumn::make('provider_status')->label('Meta status')->badge(), TextColumn::make('provider_checked_at')->since()->label('Meta checked'),
+            TextColumn::make('name')->searchable(),
+            TextColumn::make('key')->searchable(),
+            TextColumn::make('channel')->badge(),
+            TextColumn::make('language_code')->label('Lang')->badge(),
+            TextColumn::make('status')->badge(),
+            TextColumn::make('provider_status')->label('Meta status')->badge(),
+            TextColumn::make('provider_checked_at')->since()->label('Meta checked'),
         ])->recordActions([
+            Action::make('metaPayload')->label('Meta submission payload')
+                ->schema([
+                    Textarea::make('payload')->rows(14)->disabled()->dehydrated(false)->default(function (MessageTemplate $record): string {
+                        $body = $record->body;
+                        foreach ($record->variables ?? [] as $index => $var) {
+                            $body = str_replace('{{'.$var.'}}', '{{'.($index + 1).'}}', $body);
+                        }
+
+                        return json_encode([
+                            'name' => $record->provider_template_name ?: $record->key,
+                            'language' => $record->language_code,
+                            'category' => $record->purpose === 'research_communication' || $record->purpose === 'whatsapp' ? 'UTILITY_OR_MARKETING' : 'UTILITY',
+                            'header_format' => $record->provider_header_format ?: 'NONE',
+                            'body_text' => $body,
+                            'variables_order' => $record->variables ?? [],
+                        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+                    }),
+                ])->modalSubmitAction(false),
             Action::make('editDraft')->visible(fn (MessageTemplate $record): bool => auth()->user()->can('templates.manage') && $record->status === 'draft')
                 ->fillForm(fn (MessageTemplate $record): array => $record->toArray())->schema(self::draftSchema())
                 ->action(fn (array $data, MessageTemplate $record, Action $action) => DomainAction::run($action, fn () => app(TemplateApprovalService::class)->saveDraft(auth()->user(), $data, $record), 'Draft saved')),

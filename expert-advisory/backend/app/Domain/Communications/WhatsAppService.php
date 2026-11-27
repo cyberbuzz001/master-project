@@ -192,10 +192,23 @@ class WhatsAppService
             'expert_stocks_intro_v1' => 'adv_lead_welcome',
             'esc_appointment_reminder_v1' => 'appointment_confirmation',
         ];
-        $canonicalKey = $aliasMap[$templateName] ?? $templateName;
+        $preferredLang = $lead->preferred_language ?: $languageCode;
 
-        $template = MessageTemplate::query()->where('channel', 'whatsapp')
-            ->where(fn ($q) => $q->where('key', $canonicalKey)->orWhere('provider_template_name', $canonicalKey)->orWhere('key', $templateName)->orWhere('provider_template_name', $templateName))->first();
+        $findTemplate = function (string $name) use ($preferredLang): ?MessageTemplate {
+            $matches = MessageTemplate::query()
+                ->where('channel', 'whatsapp')
+                ->where(fn ($q) => $q->where('key', $name)->orWhere('provider_template_name', $name))
+                ->get();
+
+            return $matches->firstWhere('language_code', $preferredLang)
+                ?? $matches->firstWhere('language_code', 'en')
+                ?? $matches->first();
+        };
+
+        $template = $findTemplate($templateName);
+        if (! $template && isset($aliasMap[$templateName])) {
+            $template = $findTemplate($aliasMap[$templateName]);
+        }
 
         if ($template && $template->key === 'free_trial_activation') {
             $name = $parameters[0] ?? $lead->full_name;
@@ -239,11 +252,8 @@ class WhatsAppService
             ->whereIn('purpose', [$purpose, 'whatsapp'])
             ->latest('id')
             ->first();
-        if ($latestConsent && ! $latestConsent->granted) {
-            return $this->refused('consent_refused', 'Consent has been explicitly revoked or refused.');
-        }
-        if (! $latestConsent) {
-            $consents->record($recipientType, $recipientId, $purpose, true, 'service_implicit', 'Agreed for advisory / trial communications');
+        if (! $latestConsent || ! $latestConsent->granted) {
+            return $this->refused('consent_refused', 'Explicit WhatsApp consent is required before sending.');
         }
         if (! $template->isApproved() || ! $template->provider_template_name) {
             return $this->refused('template_unapproved', 'Approved template mapping not found or unapproved.');

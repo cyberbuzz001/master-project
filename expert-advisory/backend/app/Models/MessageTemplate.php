@@ -48,6 +48,16 @@ class MessageTemplate extends Model
 
     public function isApproved(): bool
     {
-        return $this->status === 'approved';
+        if ($this->status !== 'approved') {
+            return false;
+        }
+
+        if ($this->channel === 'whatsapp') {
+            return $this->provider_status === 'APPROVED'
+                && $this->provider_checked_at !== null
+                && $this->provider_checked_at->gt(now()->subDay());
+        }
+
+        return true;
     }
 }

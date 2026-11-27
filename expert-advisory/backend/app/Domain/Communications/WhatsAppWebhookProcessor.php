@@ -54,7 +54,14 @@ class WhatsAppWebhookProcessor
                         $updates[$next.'_at'] = $at;
                     }
                     if ($next === 'failed') {
-                        $updates['error_message'] = 'Meta reported delivery failure.';
+                        $err = $status['errors'][0] ?? null;
+                        $updates['error_message'] = is_array($err)
+                            ? trim(implode(' — ', array_filter([
+                                isset($err['code']) ? 'Code '.$err['code'] : null,
+                                $err['title'] ?? null,
+                                $err['message'] ?? null,
+                            ]))) ?: 'Meta reported delivery failure.'
+                            : 'Meta reported delivery failure.';
                     }
                     $message->update($updates);
                 }

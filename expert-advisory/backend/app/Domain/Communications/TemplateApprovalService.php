@@ -81,14 +81,15 @@ class TemplateApprovalService
                 }
             }
             $updatedBody = null;
-            if ($state === 'APPROVED') {
+            $bodyMismatch = str_replace("\r\n", "\n", $body) !== str_replace("\r\n", "\n", $expected);
+            $headerFormatValid = in_array($header['format'] ?? null, [null, 'TEXT', 'IMAGE', 'DOCUMENT'], true);
+            if ($state === 'APPROVED' && ($bodyMismatch || $dynamicUnsupported || ! $headerFormatValid)) {
+                $state = 'MAPPING_MISMATCH';
+            } elseif ($state === 'APPROVED') {
                 $updatedBody = $body;
                 foreach ($template->variables ?? [] as $index => $variable) {
                     $updatedBody = str_replace('{{'.($index + 1).'}}', '{{'.$variable.'}}', $updatedBody);
                 }
-                $state = 'APPROVED';
-            } elseif ($state === 'APPROVED' && (str_replace("\r\n", "\n", $body) !== str_replace("\r\n", "\n", $expected) || $dynamicUnsupported || ! in_array($header['format'] ?? null, [null, 'TEXT', 'IMAGE', 'DOCUMENT'], true))) {
-                $state = 'MAPPING_MISMATCH';
             }
 
             return DB::transaction(function () use ($template, $mapping, $state, $header, $updatedBody): bool {

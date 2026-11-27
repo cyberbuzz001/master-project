@@ -58,7 +58,9 @@ class WhatsAppWebhookController extends Controller
             'entry.*.changes.*.value.messages.*.type' => ['required', 'string', 'max:32'],
             'entry.*.changes.*.value.messages.*.text.body' => ['sometimes', 'string', 'max:4096'],
             'entry.*.changes.*.value.messages.*.button.text' => ['sometimes', 'string', 'max:1000'],
+            'entry.*.changes.*.value.messages.*.interactive.button_reply.id' => ['sometimes', 'string', 'max:256'],
             'entry.*.changes.*.value.messages.*.interactive.button_reply.title' => ['sometimes', 'string', 'max:1000'],
+            'entry.*.changes.*.value.messages.*.interactive.list_reply.id' => ['sometimes', 'string', 'max:256'],
             'entry.*.changes.*.value.messages.*.interactive.list_reply.title' => ['sometimes', 'string', 'max:1000'],
             'entry.*.changes.*.value.contacts' => ['sometimes', 'array', 'max:100'],
             'entry.*.changes.*.value.contacts.*.wa_id' => ['sometimes', 'string'],
@@ -67,6 +69,10 @@ class WhatsAppWebhookController extends Controller
             'entry.*.changes.*.value.statuses.*.id' => ['required', 'string', 'max:255'],
             'entry.*.changes.*.value.statuses.*.status' => ['required', 'string'],
             'entry.*.changes.*.value.statuses.*.timestamp' => ['required', 'integer', 'min:1'],
+            'entry.*.changes.*.value.statuses.*.errors' => ['sometimes', 'array', 'max:10'],
+            'entry.*.changes.*.value.statuses.*.errors.*.code' => ['sometimes', 'integer'],
+            'entry.*.changes.*.value.statuses.*.errors.*.title' => ['sometimes', 'string', 'max:255'],
+            'entry.*.changes.*.value.statuses.*.errors.*.message' => ['sometimes', 'string', 'max:1000'],
         ]);
         $events = [];
         $allowedWabas = array_filter(array_map('trim', explode(',', (string) $waba)));
