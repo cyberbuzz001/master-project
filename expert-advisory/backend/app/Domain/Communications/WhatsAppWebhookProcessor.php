@@ -81,7 +81,9 @@ class WhatsAppWebhookProcessor
             $body = $message['button']['text'] ?? '';
         } elseif ($type === 'interactive') {
             $interactive = $message['interactive'] ?? [];
-            $body = $interactive['button_reply']['title']
+            $body = $interactive['button_reply']['id']
+                ?? $interactive['list_reply']['id']
+                ?? $interactive['button_reply']['title']
                 ?? $interactive['list_reply']['title']
                 ?? 'Option Selected';
         } else {

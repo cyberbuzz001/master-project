@@ -42,6 +42,144 @@ class WhatsAppService
         return $result;
     }
 
+    /**
+     * Send interactive quick-reply buttons (up to 3 buttons) inside the 24h customer-service window.
+     * Falls back to plain text if Meta rejects the interactive payload.
+     *
+     * @param  array<int, array{id: string, title: string}>  $buttons
+     */
+    public function sendInteractiveButtons(
+        string $to,
+        string $bodyText,
+        array $buttons,
+        ?Lead $lead = null,
+        ?AiConversation $conversation = null,
+        ?string $footerText = null
+    ): array {
+        $phone = PhoneNormalizer::toE164($to);
+        if (! $lead || ! $phone || $phone !== PhoneNormalizer::toE164($lead->mobile) || ! $this->isInsideCustomerServiceWindow($lead)) {
+            return $this->refused('window_expired', 'A verified inbound customer-service window is required.');
+        }
+        if ($this->blocked($lead, $phone) || trim($bodyText) === '' || empty($buttons)) {
+            return $this->refused('suppressed', 'Recipient is suppressed or interactive payload is invalid.');
+        }
+
+        $formattedButtons = array_map(fn (array $btn) => [
+            'type' => 'reply',
+            'reply' => [
+                'id' => mb_substr((string) $btn['id'], 0, 256),
+                'title' => mb_substr((string) $btn['title'], 0, 20),
+            ],
+        ], array_slice($buttons, 0, 3));
+
+        $interactive = [
+            'type' => 'button',
+            'body' => ['text' => mb_substr($bodyText, 0, 1024)],
+            'action' => ['buttons' => $formattedButtons],
+        ];
+        if ($footerText) {
+            $interactive['footer'] = ['text' => mb_substr($footerText, 0, 60)];
+        }
+
+        $result = $this->dispatch([
+            'messaging_product' => 'whatsapp',
+            'to' => ltrim($phone, '+'),
+            'type' => 'interactive',
+            'interactive' => $interactive,
+        ]);
+
+        if (! $result['success']) {
+            return $this->sendText($to, $bodyText, $lead, $conversation);
+        }
+
+        if ($conversation) {
+            AiConversationMessage::create([
+                'conversation_id' => $conversation->id, 'lead_id' => $lead->id, 'direction' => 'outbound', 'sender_type' => 'ai_assistant',
+                'message_text' => $bodyText, 'provider_message_id' => $result['provider_message_id'] ?? null,
+                'delivery_status' => $result['status'], 'error_message' => $result['error'] ?? null,
+                'sent_at' => now(),
+            ]);
+            $conversation->increment('total_messages');
+            $conversation->update(['last_activity_at' => now()]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Send interactive list menu (up to 10 rows) inside the 24h customer-service window.
+     * Falls back to plain text if Meta rejects the interactive payload.
+     *
+     * @param  array<int, array{id: string, title: string, description?: string}>  $rows
+     */
+    public function sendInteractiveList(
+        string $to,
+        string $bodyText,
+        string $buttonLabel,
+        array $rows,
+        ?Lead $lead = null,
+        ?AiConversation $conversation = null,
+        ?string $headerText = null,
+        ?string $footerText = null,
+        ?string $fallbackText = null
+    ): array {
+        $phone = PhoneNormalizer::toE164($to);
+        if (! $lead || ! $phone || $phone !== PhoneNormalizer::toE164($lead->mobile) || ! $this->isInsideCustomerServiceWindow($lead)) {
+            return $this->refused('window_expired', 'A verified inbound customer-service window is required.');
+        }
+        if ($this->blocked($lead, $phone) || trim($bodyText) === '' || empty($rows)) {
+            return $this->refused('suppressed', 'Recipient is suppressed or interactive payload is invalid.');
+        }
+
+        $formattedRows = array_map(fn (array $row) => array_filter([
+            'id' => mb_substr((string) $row['id'], 0, 200),
+            'title' => mb_substr((string) $row['title'], 0, 24),
+            'description' => isset($row['description']) ? mb_substr((string) $row['description'], 0, 72) : null,
+        ], fn ($v) => $v !== null), array_slice($rows, 0, 10));
+
+        $interactive = [
+            'type' => 'list',
+            'body' => ['text' => mb_substr($bodyText, 0, 1024)],
+            'action' => [
+                'button' => mb_substr($buttonLabel, 0, 20),
+                'sections' => [[
+                    'title' => 'Customer Services',
+                    'rows' => $formattedRows,
+                ]],
+            ],
+        ];
+        if ($headerText) {
+            $interactive['header'] = ['type' => 'text', 'text' => mb_substr($headerText, 0, 60)];
+        }
+        if ($footerText) {
+            $interactive['footer'] = ['text' => mb_substr($footerText, 0, 60)];
+        }
+
+        $result = $this->dispatch([
+            'messaging_product' => 'whatsapp',
+            'to' => ltrim($phone, '+'),
+            'type' => 'interactive',
+            'interactive' => $interactive,
+        ]);
+
+        if (! $result['success']) {
+            return $this->sendText($to, $fallbackText ?: $bodyText, $lead, $conversation);
+        }
+
+        if ($conversation) {
+            AiConversationMessage::create([
+                'conversation_id' => $conversation->id, 'lead_id' => $lead->id, 'direction' => 'outbound', 'sender_type' => 'ai_assistant',
+                'message_text' => $fallbackText ?: $bodyText, 'provider_message_id' => $result['provider_message_id'] ?? null,
+                'delivery_status' => $result['status'], 'error_message' => $result['error'] ?? null,
+                'sent_at' => now(),
+            ]);
+            $conversation->increment('total_messages');
+            $conversation->update(['last_activity_at' => now()]);
+        }
+
+        return $result;
+    }
+
     public function sendTemplate(string $to, string $templateName, array $parameters = [], ?Lead $lead = null, string $languageCode = 'en'): array
     {
         if (! $lead || PhoneNormalizer::toE164($to) !== PhoneNormalizer::toE164($lead->mobile)) {
