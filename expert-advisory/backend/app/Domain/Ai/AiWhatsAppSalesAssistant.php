@@ -18,8 +18,10 @@ use App\Models\Plan;
 use App\Models\SupportTicket;
 use App\Models\SuppressionRecord;
 use App\Models\Task;
+use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -83,10 +85,20 @@ class AiWhatsAppSalesAssistant
             return $this->handleOptOut($lead, $conversation, $cleanText);
         }
 
-        // 4. ALLOW USER TO RESUME BOT AFTER HUMAN HANDOFF
-        if (($lead->is_ai_paused || $conversation->is_paused_for_human) && $this->isResumeBotIntent($cleanText)) {
-            $lead->update(['is_ai_paused' => false]);
-            $conversation->update(['is_paused_for_human' => false, 'paused_by_user_id' => null, 'current_state' => 'MAIN_MENU']);
+        // 4. ALLOW USER TO RESUME BOT AFTER HUMAN HANDOFF (explicit command, menu tap, or 10-min human inactivity on greeting)
+        $isMenuOrExplicitOption = $this->isMenuIntent($cleanText)
+            || preg_match('/^(menu_|[1-6]\b|[1-6]\.)/i', $cleanText);
+        if (($lead->is_ai_paused || $conversation->is_paused_for_human) && ($this->isResumeBotIntent($cleanText) || $isMenuOrExplicitOption)) {
+            $recentHumanReply = AiConversationMessage::where('conversation_id', $conversation->id)
+                ->where('sender_type', 'human_agent')
+                ->where('created_at', '>=', now()->subMinutes(10))
+                ->exists();
+
+            // Always allow explicit RESUME AI / menu_support / menu_agent / 5 / 6, or any menu tap if human hasn't replied in 10m
+            if ($this->isResumeBotIntent($cleanText) || ! $recentHumanReply || preg_match('/^(menu_support|menu_agent|[56]\b|[56]\.)/i', $cleanText)) {
+                $lead->update(['is_ai_paused' => false]);
+                $conversation->update(['is_paused_for_human' => false, 'paused_by_user_id' => null, 'current_state' => 'MAIN_MENU']);
+            }
         }
 
         // 5. HUMAN AGENT HANDOFF CHECK (Mutual Exclusion)
@@ -687,6 +699,8 @@ class AiWhatsAppSalesAssistant
             'occurred_at' => now(),
         ]);
 
+        $this->notifyOfficeStaff("New WhatsApp Support Ticket ({$ref})", "{$lead->full_name} ({$lead->mobile}): ".Str::limit($text, 100));
+
         $reply = $lang === 'hi'
             ? "✅ आपका सपोर्ट टिकट दर्ज कर लिया गया है!\n\n🎫 *टिकट नंबर:* {$ref}\n📂 *श्रेणी:* ".strtoupper($category)."\n\nहमारी टीम शीघ्र ही आपसे संपर्क करेगी। मुख्य मेनू के लिए *Menu* लिखें।"
             : "✅ Your support ticket has been logged!\n\n🎫 *Ticket Ref:* {$ref}\n📂 *Category:* ".strtoupper($category)."\n\nOur support desk will review this and get back to you shortly. Reply *Menu* for more options.";
@@ -731,6 +745,8 @@ class AiWhatsAppSalesAssistant
             'details' => ['reason' => $reason, 'conversation_id' => $conversation->id],
             'occurred_at' => now(),
         ]);
+
+        $this->notifyOfficeStaff("WhatsApp Human Agent Requested", "{$lead->full_name} ({$lead->mobile}) requested a human executive in WhatsApp Inbox.");
 
         $reply = $lang === 'hi'
             ? "मैं आपकी बातचीत सीधे हमारे वरिष्ठ सलाहकार *{$agentName}* से जोड़ रहा हूँ। वे शीघ्र ही इसी चैट पर आपसे संपर्क करेंगे।\n\n(यदि आप दोबारा ऑटोमेटेड असिस्टेंट से बात करना चाहें, तो *RESUME AI* लिखें।)"
@@ -777,6 +793,14 @@ class AiWhatsAppSalesAssistant
             $reply = $lang === 'hi'
                 ? "💳 *भुगतान और चालान (Billing):*\n• आप अपने पोर्टल https://expertstocks.in/portal से UPI/बैंक द्वारा भुगतान कर सकते हैं और GST इनवॉइस डाउनलोड कर सकते हैं।\n• भुगतान के बाद यदि किसी सहायता की आवश्यकता हो तो *5* लिखकर सपोर्ट टिकट बनाएं।"
                 : "💳 *Billing, Payments & Invoices:*\n• You can pay securely and download GST invoices directly from your Client Portal: https://expertstocks.in/portal\n• For payment verification or refund queries, reply *5* to log a priority billing ticket or *6* for an executive.";
+
+            return ['reply_text' => $reply, 'next_state' => 'ASKING_QUESTIONS'];
+        }
+
+        if (str_contains($normalized, 'login') || str_contains($normalized, 'log in') || str_contains($normalized, 'sign in') || str_contains($normalized, 'password') || str_contains($normalized, 'otp')) {
+            $reply = $lang === 'hi'
+                ? "🔐 *पोर्टल लॉगिन सहायता:*\n1. https://expertstocks.in/portal पर जाएं\n2. अपना पंजीकृत ईमेल या मोबाइल नंबर दर्ज करें\n3. OTP या पासवर्ड से लॉगिन करें\n\nलॉगिन में समस्या हो तो *5* लिखकर सपोर्ट टिकट बनाएं या *4* से स्टेटस देखें।"
+                : "🔐 *Client Portal Login Steps:*\n1. Visit https://expertstocks.in/portal\n2. Enter your registered mobile number or email\n3. Verify with OTP / password to access your research & onboarding desk\n\nHaving trouble logging in? Reply *5* to raise a support ticket or *4* to check your account status.";
 
             return ['reply_text' => $reply, 'next_state' => 'ASKING_QUESTIONS'];
         }
@@ -916,27 +940,27 @@ class AiWhatsAppSalesAssistant
             return ['intent' => 'MAIN_MENU', 'sentiment' => 'neutral', 'urgency' => 'normal'];
         }
 
-        if ($lower === '1' || $lower === 'menu_demo' || preg_match('/\b(demo|trial|sample|test)\b|फ्री|डेमो|ट्रायल/iu', $lower)) {
+        if ($lower === '1' || str_starts_with($lower, '1.') || $lower === 'menu_demo' || preg_match('/\b(demo|trial|sample|test)\b|फ्री|डेमो|ट्रायल/iu', $lower)) {
             return ['intent' => 'WANTS_FREE_DEMO', 'sentiment' => 'positive', 'urgency' => 'high'];
         }
 
-        if ($lower === '2' || $lower === 'menu_call' || preg_match('/\b(call|callback|appointment|talk|phone|meeting)\b|बात|कॉल|अपॉइंटमेंट/iu', $lower)) {
+        if ($lower === '2' || str_starts_with($lower, '2.') || $lower === 'menu_call' || preg_match('/\b(call|callback|appointment|talk|phone|meeting)\b|बात|कॉल|अपॉइंटमेंट/iu', $lower)) {
             return ['intent' => 'WANTS_APPOINTMENT', 'sentiment' => 'positive', 'urgency' => 'high'];
         }
 
-        if ($lower === '3' || $lower === 'menu_plans' || preg_match('/\b(price|cost|fee|fees|charge|package|packages|plan|plans|pricing)\b|रुपये|फीस|प्लान/iu', $lower)) {
+        if ($lower === '3' || str_starts_with($lower, '3.') || $lower === 'menu_plans' || preg_match('/\b(price|cost|fee|fees|charge|package|packages|plan|plans|pricing)\b|रुपये|फीस|प्लान/iu', $lower)) {
             return ['intent' => 'WANTS_PRICING_PACKAGES', 'sentiment' => 'positive', 'urgency' => 'normal'];
         }
 
-        if ($lower === '4' || $lower === 'menu_status' || preg_match('/\b(status|account|subscription|validity|expiry)\b|स्टेटस|खाता/iu', $lower)) {
+        if ($lower === '4' || str_starts_with($lower, '4.') || $lower === 'menu_status' || preg_match('/\b(status|account|subscription|validity|expiry)\b|स्टेटस|खाता/iu', $lower)) {
             return ['intent' => 'WANTS_ACCOUNT_STATUS', 'sentiment' => 'neutral', 'urgency' => 'normal'];
         }
 
-        if ($lower === '5' || $lower === 'menu_support' || preg_match('/\b(support|ticket|complaint|issue|problem|helpdesk)\b|शिकायत|टिकट|सहायता/iu', $lower)) {
+        if ($lower === '5' || str_starts_with($lower, '5.') || $lower === 'menu_support' || preg_match('/\b(support|ticket|complaint|issue|problem|helpdesk)\b|शिकायत|टिकट|सहायता/iu', $lower)) {
             return ['intent' => 'WANTS_SUPPORT_TICKET', 'sentiment' => 'neutral', 'urgency' => 'high'];
         }
 
-        if ($lower === '6' || $lower === 'menu_agent' || preg_match('/\b(human|agent|person|representative|executive|advisor)\b|इंसान|अधिकारी|एजेंट/iu', $lower)) {
+        if ($lower === '6' || str_starts_with($lower, '6.') || $lower === 'menu_agent' || preg_match('/\b(human|agent|person|representative|executive|advisor)\b|इंसान|अधिकारी|एजेंट/iu', $lower)) {
             return ['intent' => 'REQUESTS_HUMAN_AGENT', 'sentiment' => 'neutral', 'urgency' => 'high'];
         }
 
@@ -945,5 +969,22 @@ class AiWhatsAppSalesAssistant
         }
 
         return ['intent' => 'GENERAL_QUERY', 'sentiment' => 'neutral', 'urgency' => 'normal'];
+    }
+
+    protected function notifyOfficeStaff(string $title, string $body): void
+    {
+        try {
+            $recipients = User::query()->whereHas('employee')->take(10)->get();
+            if ($recipients->isEmpty()) {
+                return;
+            }
+            Notification::make()
+                ->title($title)
+                ->body($body)
+                ->warning()
+                ->sendToDatabase($recipients);
+        } catch (\Throwable $e) {
+            Log::warning('[WhatsApp Bot] Staff DB notification failed: '.$e->getMessage());
+        }
     }
 }
