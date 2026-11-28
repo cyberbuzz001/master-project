@@ -5,7 +5,7 @@ import { Container } from "../ui";
 import { CookieSettingsLink } from "./CookieConsent";
 import { Logo } from "./Logo";
 import { TRUST_CONFIG } from "@/lib/trust-config";
-import { Mail, MessageCircle, MapPin, ShieldCheck } from "lucide-react";
+import { Mail, MessageCircle, MapPin } from "lucide-react";
 
 export async function SiteFooter() {
   const site = await getSiteData();
@@ -15,50 +15,45 @@ export async function SiteFooter() {
   const email = contact.email || "info@expertstocks.in";
 
   return (
-    <footer className="mt-auto border-t border-[#1C2734] bg-[#05070B] text-[#9AA7B5]">
-      {/* Upper 4-Column Layout */}
-      <Container className="grid gap-10 py-16 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        {/* Column 1: Brand & Positioning */}
+    <footer className="mt-auto border-t border-rule bg-paper-3 text-muted">
+      <Container className="grid gap-10 py-14 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <Logo />
-          <p className="mt-4 max-w-sm text-xs sm:text-sm leading-relaxed text-[#9AA7B5]">
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-ink-2">
             {SITE.description}
           </p>
 
-          <div className="mt-6 space-y-2.5 text-xs font-mono text-[#667383]">
+          <div className="mt-6 space-y-2.5 text-sm text-muted">
             <div className="flex items-center gap-2">
-              <Mail className="size-3.5 text-[#43D9FF]" />
-              <a href={`mailto:${email}`} className="text-[#9AA7B5] hover:text-[#F5F7FA]">
+              <Mail className="size-4 text-cool shrink-0" aria-hidden="true" />
+              <a href={`mailto:${email}`} className="text-ink-2 hover:text-accent transition-colors duration-150">
                 {email}
               </a>
             </div>
             <div className="flex items-center gap-2">
-              <MessageCircle className="size-3.5 text-[#25D366]" />
+              <MessageCircle className="size-4 text-ok shrink-0" aria-hidden="true" />
               <a
                 href="https://wa.me/919201800995"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#9AA7B5] hover:text-[#25D366] transition-colors"
+                className="text-ink-2 hover:text-ok transition-colors duration-150"
               >
                 Chat on WhatsApp
               </a>
             </div>
             <div className="flex items-start gap-2 pt-1">
-              <MapPin className="size-3.5 text-[#43D9FF] shrink-0 mt-0.5" />
+              <MapPin className="size-4 text-cool shrink-0 mt-0.5" aria-hidden="true" />
               <span>Navi Mumbai, Maharashtra, India</span>
             </div>
           </div>
         </div>
 
-        {/* Column 2: Company */}
         <div>
-          <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#F5F7FA]">
-            Company
-          </p>
-          <ul className="mt-4 space-y-2.5 text-xs">
+          <p className="text-sm font-medium text-ink">Company</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
             {FOOTER_NAV.Company.map((link) => (
               <li key={link.href}>
-                <Link href={link.href} className="text-[#9AA7B5] hover:text-[#43D9FF] transition-colors">
+                <Link href={link.href} className="text-muted hover:text-ink transition-colors duration-150">
                   {link.label}
                 </Link>
               </li>
@@ -66,15 +61,12 @@ export async function SiteFooter() {
           </ul>
         </div>
 
-        {/* Column 3: Research & Markets */}
         <div>
-          <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#F5F7FA]">
-            Research & Markets
-          </p>
-          <ul className="mt-4 space-y-2.5 text-xs">
+          <p className="text-sm font-medium text-ink">Research &amp; markets</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
             {FOOTER_NAV.Research.map((link) => (
               <li key={link.href}>
-                <Link href={link.href} className="text-[#9AA7B5] hover:text-[#43D9FF] transition-colors">
+                <Link href={link.href} className="text-muted hover:text-ink transition-colors duration-150">
                   {link.label}
                 </Link>
               </li>
@@ -82,15 +74,12 @@ export async function SiteFooter() {
           </ul>
         </div>
 
-        {/* Column 4: Trust & Compliance */}
         <div>
-          <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#F5F7FA]">
-            Trust & Compliance
-          </p>
-          <ul className="mt-4 space-y-2.5 text-xs">
+          <p className="text-sm font-medium text-ink">Trust &amp; compliance</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
             {FOOTER_NAV.Trust.map((link) => (
               <li key={link.href}>
-                <Link href={link.href} className="text-[#9AA7B5] hover:text-[#43D9FF] transition-colors">
+                <Link href={link.href} className="text-muted hover:text-ink transition-colors duration-150">
                   {link.label}
                 </Link>
               </li>
@@ -99,23 +88,22 @@ export async function SiteFooter() {
         </div>
       </Container>
 
-      {/* Prominent Mandatory Statutory Risk Disclosure Box */}
-      <div className="border-t border-[#1C2734] bg-[#080D14]">
+      <div className="border-t border-rule bg-paper">
         <Container className="py-6 space-y-4">
-          <div className="rounded-xl border border-[#F5B84B]/20 bg-[#111923] p-4 text-xs font-mono text-[#F5B84B] leading-relaxed">
-            <span className="font-bold uppercase tracking-wider block mb-1">
-              Mandatory Market Risk Disclosure:
+          <div className="rounded-card border border-rule bg-paper-2 p-4 text-sm text-ink-2 leading-relaxed">
+            <span className="font-medium text-accent block mb-1">
+              Mandatory Market Risk Disclosure
             </span>
             {MARKET_RISK_NOTE}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs font-mono text-[#667383] pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-muted pt-1">
             <nav aria-label="Legal" className="flex flex-wrap gap-x-4 gap-y-2">
               {LEGAL_PAGES.map((page) => (
                 <Link
                   key={page.slug}
                   href={`/legal/${page.slug}`}
-                  className="hover:text-[#F5F7FA] transition-colors"
+                  className="hover:text-ink transition-colors duration-150"
                 >
                   {page.label}
                 </Link>
@@ -123,8 +111,8 @@ export async function SiteFooter() {
               <CookieSettingsLink />
             </nav>
 
-            <div className="text-[11px]">
-              © {new Date().getFullYear()} {TRUST_CONFIG.entityName}. All rights reserved.
+            <div className="text-xs text-muted">
+              © {new Date().getFullYear()} {TRUST_CONFIG.entityName}
             </div>
           </div>
         </Container>

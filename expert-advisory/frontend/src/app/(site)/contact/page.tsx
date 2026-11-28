@@ -23,19 +23,18 @@ export default async function ContactPage({
   const contact = site.ok ? (site.data.settings.contact ?? {}) : {};
 
   const rows = [
-    { icon: MessageCircle, label: "WhatsApp Desk", value: "Chat on WhatsApp (+91 92018 00995)", href: "https://wa.me/919201800995" },
-    contact.email && { icon: Mail, label: "Email Support", value: contact.email, href: `mailto:${contact.email}` },
+    { icon: MessageCircle, label: "WhatsApp desk", value: "Chat on WhatsApp (+91 92018 00995)", href: "https://wa.me/919201800995" },
+    contact.email && { icon: Mail, label: "Email support", value: contact.email, href: `mailto:${contact.email}` },
     contact.registered_address && { icon: MapPin, label: "Registered office", value: contact.registered_address },
-    contact.branch_address && { icon: MapPin, label: "Operations Branch", value: contact.branch_address },
-    contact.business_hours && { icon: Clock, label: "Operating Hours", value: contact.business_hours },
+    contact.branch_address && { icon: MapPin, label: "Operations branch", value: contact.branch_address },
+    contact.business_hours && { icon: Clock, label: "Operating hours", value: contact.business_hours },
   ].filter(Boolean) as Array<{ icon: typeof Phone; label: string; value: string; href?: string }>;
 
   return (
     <>
       <PageHero
-        eyebrow="Contact"
         title="Talk to our team"
-        lead="Tell us what you are looking for. We'll explain how research services, risk profiling and onboarding work — without pressure and without promises."
+        lead="Tell us what you are looking for. We will explain how research services, risk profiling and onboarding work, without pressure and without promises."
       />
       <Section>
         <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr]">
@@ -52,15 +51,15 @@ export default async function ContactPage({
                 <ul className="space-y-4">
                   {rows.map((row) => (
                     <li key={row.label} className="flex gap-3">
-                      <row.icon className="mt-0.5 size-5 shrink-0 text-brand-600" aria-hidden="true" />
+                      <row.icon className="mt-0.5 size-5 shrink-0 text-cool" aria-hidden="true" />
                       <div>
-                        <p className="text-xs font-medium uppercase tracking-wide text-ink-500">{row.label}</p>
+                        <p className="text-xs font-medium text-muted">{row.label}</p>
                         {row.href ? (
-                          <a href={row.href} className="text-sm font-medium text-ink-900 hover:text-brand-700" rel="noopener">
+                          <a href={row.href} className="text-sm font-medium text-ink hover:text-accent transition-colors duration-150" rel="noopener">
                             {row.value}
                           </a>
                         ) : (
-                          <p className="text-sm text-ink-900">{row.value}</p>
+                          <p className="text-sm text-ink">{row.value}</p>
                         )}
                       </div>
                     </li>
@@ -68,11 +67,11 @@ export default async function ContactPage({
                 </ul>
               </Card>
             ) : (
-              <Card className="p-6 text-sm leading-6 text-ink-600">Our contact details are being verified. Please use the form in the meantime.</Card>
+              <Card className="p-6 text-sm leading-6 text-ink-2">Our contact details are being verified. Please use the form in the meantime.</Card>
             )}
-            <Card className="p-6 text-sm leading-6 text-ink-600">
+            <Card className="p-6 text-sm leading-6 text-ink-2">
               Have a complaint? Please follow the{" "}
-              <Link href="/legal/grievance-redressal" className="font-medium text-brand-700 underline underline-offset-2">
+              <Link href="/legal/grievance-redressal" className="font-medium text-accent underline underline-offset-4 hover:text-ink">
                 grievance redressal process
               </Link>{" "}
               so it is recorded and tracked.

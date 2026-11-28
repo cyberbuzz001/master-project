@@ -1,11 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, Percent, ShieldCheck, DollarSign, TrendingUp, PieChart, Info } from "lucide-react";
-import { Container, Eyebrow } from "../ui";
+import { Container, inputClass } from "../ui";
+
+type ToolId = "position" | "rr" | "options" | "brokerage" | "cagr" | "portfolio";
+
+const TOOLS: Array<{ id: ToolId; label: string }> = [
+  { id: "position", label: "Position size" },
+  { id: "rr", label: "Risk to reward" },
+  { id: "options", label: "Options Greeks" },
+  { id: "brokerage", label: "Brokerage & STT" },
+  { id: "cagr", label: "CAGR" },
+  { id: "portfolio", label: "Allocation" },
+];
 
 export function FinancialToolsHub() {
-  const [activeTool, setActiveTool] = useState<"position" | "rr" | "options" | "brokerage" | "cagr" | "portfolio">("position");
+  const [activeTool, setActiveTool] = useState<ToolId>("position");
 
   // 1. Position Size State
   const [capital, setCapital] = useState(500000);
@@ -34,493 +44,355 @@ export function FinancialToolsHub() {
   const [dte, setDte] = useState(7);
   const [iv, setIv] = useState(14);
 
-  const moneyness = spotPrice / strikePrice;
-  const approxCallDelta = Math.min(0.99, Math.max(0.01, 0.5 + (spotPrice - strikePrice) / (spotPrice * (iv / 100) * Math.sqrt(dte / 365) * 2))).toFixed(2);
-  const approxTheta = (-((spotPrice * (iv / 100)) / (2 * Math.sqrt(dte || 1) * 10))).toFixed(1);
+  const approxCallDelta = Math.min(
+    0.99,
+    Math.max(0.01, 0.5 + (spotPrice - strikePrice) / (spotPrice * (iv / 100) * Math.sqrt(Math.max(1, dte) / 365) * 2)),
+  ).toFixed(2);
+  const approxTheta = (-((spotPrice * (iv / 100)) / (2 * Math.sqrt(Math.max(1, dte)) * 10))).toFixed(1);
 
   // 4. Brokerage & Charges State
   const [tradeTurnover, setTradeTurnover] = useState(200000);
-  const [brokerageFlat] = useState(40); // 20 buy + 20 sell
-  const stt = (tradeTurnover * 0.001).toFixed(1); // 0.1% for cash delivery
+  const brokerageFlat = 40;
+  const stt = (tradeTurnover * 0.001).toFixed(1);
   const exchangeFees = (tradeTurnover * 0.0000325).toFixed(1);
   const gst = ((brokerageFlat + parseFloat(exchangeFees)) * 0.18).toFixed(1);
   const sebiCharges = (tradeTurnover * 0.000001).toFixed(1);
   const stampDuty = (tradeTurnover * 0.00015).toFixed(1);
-  const totalTaxes = (brokerageFlat + parseFloat(stt) + parseFloat(exchangeFees) + parseFloat(gst) + parseFloat(sebiCharges) + parseFloat(stampDuty)).toFixed(1);
+  const totalTaxes = (
+    brokerageFlat +
+    parseFloat(stt) +
+    parseFloat(exchangeFees) +
+    parseFloat(gst) +
+    parseFloat(sebiCharges) +
+    parseFloat(stampDuty)
+  ).toFixed(1);
 
   // 5. CAGR State
   const [initialInv, setInitialInv] = useState(100000);
   const [finalInv, setFinalInv] = useState(250000);
   const [years, setYears] = useState(5);
-  const cagr = (((Math.pow(finalInv / initialInv, 1 / Math.max(1, years)) - 1) * 100)).toFixed(2);
+  const cagr = ((Math.pow(finalInv / Math.max(1, initialInv), 1 / Math.max(1, years)) - 1) * 100).toFixed(2);
 
   // 6. Portfolio Allocation State
   const [riskProfile, setRiskProfile] = useState<"conservative" | "balanced" | "dynamic">("balanced");
   const allocation = {
     conservative: { equity: 30, debt: 50, gold: 10, cash: 10 },
     balanced: { equity: 55, debt: 25, gold: 10, cash: 10 },
-    dynamic: { equity: 75, debt: 10, gold: 5, cash: 10 },
+    dynamic: { equity: 75, debt: 10, gold: 10, cash: 5 },
   }[riskProfile];
 
   return (
-    <section id="tools" className="relative py-16 lg:py-24 bg-[#05070B] border-b border-[#1C2734]">
+    <section id="tools" className="border-b border-rule bg-paper-2 py-24 lg:py-32">
       <Container>
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
-          <div>
-            <Eyebrow className="mb-3">Institutional Utility Suite</Eyebrow>
-            <h2 className="text-3xl sm:text-5xl font-bold font-display text-[#F5F7FA] tracking-tight">
-              Market Tools & Quantitative Models
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-end mb-10">
+          <div className="lg:col-span-6">
+            <h2 className="font-display font-medium tracking-display text-ink">
+              Quantitative risk and sizing calculators.
             </h2>
-            <p className="mt-4 text-base sm:text-lg text-[#9AA7B5] max-w-2xl leading-relaxed">
-              Every decision begins with disciplined mathematics. Use our verified calculation engines for position sizing, risk-reward ratios, and statutory cost audits.
-            </p>
           </div>
-          <div className="text-xs font-mono text-[#667383]">
-            Formulas: Transparent & Deterministic
+          <div className="lg:col-span-6">
+            <p className="lead text-ink-2">
+              Compute position bounds, breakeven win rates, statutory NSE charges, and compounded returns before entering a trade.
+            </p>
           </div>
         </div>
 
-        {/* 6 Tool Navigation Selector Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-8">
-          {[
-            { id: "position", label: "Position Size", icon: Calculator },
-            { id: "rr", label: "Risk / Reward", icon: ShieldCheck },
-            { id: "options", label: "Options Greeks", icon: Percent },
-            { id: "brokerage", label: "Taxes & Brokerage", icon: DollarSign },
-            { id: "cagr", label: "CAGR Calculator", icon: TrendingUp },
-            { id: "portfolio", label: "Asset Allocation", icon: PieChart },
-          ].map((t) => {
-            const Icon = t.icon;
-            const isSelected = activeTool === t.id;
+        {/* Tool selector */}
+        <div role="tablist" aria-label="Financial calculators" className="flex flex-wrap gap-2 mb-6">
+          {TOOLS.map((t) => {
+            const selected = activeTool === t.id;
             return (
               <button
                 key={t.id}
-                onClick={() => setActiveTool(t.id as any)}
-                className={`flex items-center justify-center gap-2 rounded-xl p-3 text-xs font-mono font-medium transition-all cursor-pointer ${
-                  isSelected
-                    ? "bg-[#43D9FF] text-[#05070B] font-bold shadow-[0_0_20px_rgba(67,217,255,0.25)]"
-                    : "border border-[#1C2734] bg-[#0D131C] text-[#9AA7B5] hover:border-[#283749] hover:text-[#F5F7FA]"
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTool(t.id)}
+                className={`h-10 rounded-pill border px-4 text-sm font-medium transition-colors duration-150 active:translate-y-px disabled:opacity-55 cursor-pointer ${
+                  selected
+                    ? "border-cool bg-cool-soft text-cool"
+                    : "border-rule bg-paper-3 text-ink-2 hover:border-rule-2 hover:text-ink"
                 }`}
               >
-                <Icon className="size-4 shrink-0" />
-                <span className="truncate">{t.label}</span>
+                {t.label}
               </button>
             );
           })}
         </div>
 
         {/* Active Calculator Container */}
-        <div className="rounded-2xl border border-[#1C2734] bg-[#0D131C] p-6 lg:p-10 shadow-2xl">
-          {/* 1. Position Size Calculator */}
+        <div className="console-panels">
           {activeTool === "position" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-xl font-bold font-display text-[#F5F7FA]">
-                  Position Size & Risk-Per-Trade Model
-                </h3>
-                <p className="text-xs text-[#9AA7B5] leading-relaxed">
-                  Controls capital exposure so no single adverse market move jeopardizes account longevity. Formula: <code className="text-[#43D9FF]">Qty = (Account Capital × Risk %) / (Entry - Stop Loss)</code>.
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+              <div className="lg:col-span-6 p-6 sm:p-8 space-y-4">
+                <h3 className="font-display font-medium text-ink">Position size and risk-per-trade</h3>
+                <p className="text-sm text-ink-2">
+                  Controls capital exposure so no single adverse move compromises account longevity.
                 </p>
-
-                <div className="space-y-3 pt-2 text-xs font-mono">
+                <div className="space-y-4 pt-2">
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Total Account Capital (₹)</label>
-                    <input
-                      type="number"
-                      value={capital}
-                      onChange={(e) => setCapital(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] px-3.5 py-2 text-[#F5F7FA] focus:border-[#43D9FF] outline-none"
-                    />
+                    <label htmlFor="tool-capital" className="block text-sm text-ink-2 mb-1.5">Total account capital (₹)</label>
+                    <input id="tool-capital" type="number" value={capital} onChange={(e) => setCapital(Number(e.target.value))} className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Risk Percentage Per Trade: {riskPct}%</label>
-                    <input
-                      type="range"
-                      min="0.5"
-                      max="5"
-                      step="0.25"
-                      value={riskPct}
-                      onChange={(e) => setRiskPct(Number(e.target.value))}
-                      className="w-full accent-[#43D9FF]"
-                    />
+                    <label htmlFor="tool-risk" className="block text-sm text-ink-2 mb-1.5">
+                      Risk per trade: <span className="measured text-ink">{riskPct}%</span>
+                    </label>
+                    <input id="tool-risk" type="range" min="0.5" max="5" step="0.25" value={riskPct} onChange={(e) => setRiskPct(Number(e.target.value))} className="w-full accent-accent" />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="text-[#9AA7B5] block mb-1">Planned Entry Price (₹)</label>
-                      <input
-                        type="number"
-                        value={entryPrice}
-                        onChange={(e) => setEntryPrice(Number(e.target.value))}
-                        className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] px-3 py-2 text-[#F5F7FA] focus:border-[#43D9FF] outline-none"
-                      />
+                      <label htmlFor="tool-entry" className="block text-sm text-ink-2 mb-1.5">Planned entry (₹)</label>
+                      <input id="tool-entry" type="number" value={entryPrice} onChange={(e) => setEntryPrice(Number(e.target.value))} className={inputClass} />
                     </div>
                     <div>
-                      <label className="text-[#9AA7B5] block mb-1">Invalidation Stop Loss (₹)</label>
-                      <input
-                        type="number"
-                        value={slPrice}
-                        onChange={(e) => setSlPrice(Number(e.target.value))}
-                        className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] px-3 py-2 text-[#F5F7FA] focus:border-[#43D9FF] outline-none"
-                      />
+                      <label htmlFor="tool-sl" className="block text-sm text-ink-2 mb-1.5">Stop loss (₹)</label>
+                      <input id="tool-sl" type="number" value={slPrice} onChange={(e) => setSlPrice(Number(e.target.value))} className={inputClass} />
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Position Size Results Panel */}
-              <div className="lg:col-span-6 rounded-xl border border-[#1C2734] bg-[#080D14] p-6 text-xs font-mono space-y-4">
-                <div className="text-[11px] text-[#43D9FF] font-semibold uppercase tracking-wider">
-                  CALCULATED ALLOCATION BOUNDS
+              <div className="lg:col-span-6 bg-paper-3 p-6 sm:p-8 flex flex-col justify-between gap-6">
+                <div>
+                  <p className="text-sm font-medium text-cool">Calculated allocation bounds</p>
+                  <p className="measured mt-4 text-4xl font-normal text-ink">{calculatedShares} shares</p>
+                  <p className="measured mt-1 text-sm text-muted">
+                    Position value: ₹{positionValue.toLocaleString("en-IN")} ({((positionValue / (capital || 1)) * 100).toFixed(1)}% of capital)
+                  </p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg bg-[#111923] p-3 border border-[#1C2734]">
-                    <div className="text-[10px] text-[#667383]">MAX RISK AMOUNT</div>
-                    <div className="text-base font-bold text-[#F05252] mt-0.5">
-                      ₹{riskAmount.toLocaleString("en-IN")}
-                    </div>
+                <div className="grid grid-cols-2 gap-4 border-t border-rule pt-5">
+                  <div>
+                    <span className="text-xs text-muted block">Max risk amount</span>
+                    <span className="measured text-lg text-bad">₹{riskAmount.toLocaleString("en-IN")}</span>
                   </div>
-                  <div className="rounded-lg bg-[#111923] p-3 border border-[#1C2734]">
-                    <div className="text-[10px] text-[#667383]">RISK PER SHARE</div>
-                    <div className="text-base font-bold text-[#F5B84B] mt-0.5">
-                      ₹{riskPerShare.toFixed(2)}
-                    </div>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[#43D9FF]/40 bg-[#111923] p-4 text-center">
-                  <div className="text-xs text-[#9AA7B5]">RECOMMENDED POSITION SIZE</div>
-                  <div className="text-3xl font-bold font-mono text-[#43D9FF] my-1">
-                    {calculatedShares} Shares
-                  </div>
-                  <div className="text-[11px] text-[#667383]">
-                    Total Position Value: ₹{positionValue.toLocaleString("en-IN")} ({(positionValue / (capital || 1) * 100).toFixed(1)}% of capital)
+                  <div>
+                    <span className="text-xs text-muted block">Risk per share</span>
+                    <span className="measured text-lg text-accent">₹{riskPerShare.toFixed(2)}</span>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 2. Risk / Reward Calculator */}
           {activeTool === "rr" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-xl font-bold font-display text-[#F5F7FA]">
-                  Risk to Reward & Breakeven Threshold
-                </h3>
-                <p className="text-xs text-[#9AA7B5] leading-relaxed">
-                  Evaluates whether a trade setup offers sufficient asymmetrical payoff to justify capital risk. Institutional minimum threshold: 1 : 2.0.
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+              <div className="lg:col-span-6 p-6 sm:p-8 space-y-4">
+                <h3 className="font-display font-medium text-ink">Risk to reward and breakeven</h3>
+                <p className="text-sm text-ink-2">
+                  Evaluates whether a setup offers sufficient payoff asymmetry. Institutional minimum threshold: 1 : 2.0.
                 </p>
-
-                <div className="space-y-3 pt-2 text-xs font-mono">
+                <div className="space-y-4 pt-2">
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Entry Price (₹)</label>
-                    <input
-                      type="number"
-                      value={rrEntry}
-                      onChange={(e) => setRrEntry(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] px-3.5 py-2 text-[#F5F7FA] outline-none"
-                    />
+                    <label htmlFor="rr-entry" className="block text-sm text-ink-2 mb-1.5">Entry price (₹)</label>
+                    <input id="rr-entry" type="number" value={rrEntry} onChange={(e) => setRrEntry(Number(e.target.value))} className={inputClass} />
                   </div>
-                  <div>
-                    <label className="text-[#9AA7B5] block mb-1">Target Price (₹)</label>
-                    <input
-                      type="number"
-                      value={rrTarget}
-                      onChange={(e) => setRrTarget(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] px-3.5 py-2 text-[#F5F7FA] outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[#9AA7B5] block mb-1">Stop Loss Price (₹)</label>
-                    <input
-                      type="number"
-                      value={rrStop}
-                      onChange={(e) => setRrStop(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] px-3.5 py-2 text-[#F5F7FA] outline-none"
-                    />
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="rr-target" className="block text-sm text-ink-2 mb-1.5">Target price (₹)</label>
+                      <input id="rr-target" type="number" value={rrTarget} onChange={(e) => setRrTarget(Number(e.target.value))} className={inputClass} />
+                    </div>
+                    <div>
+                      <label htmlFor="rr-stop" className="block text-sm text-ink-2 mb-1.5">Stop loss (₹)</label>
+                      <input id="rr-stop" type="number" value={rrStop} onChange={(e) => setRrStop(Number(e.target.value))} className={inputClass} />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="lg:col-span-6 rounded-xl border border-[#1C2734] bg-[#080D14] p-6 text-xs font-mono space-y-4">
-                <div className="text-[11px] text-[#43D9FF] font-semibold uppercase tracking-wider">
-                  ASYMMETRY METRICS
+              <div className="lg:col-span-6 bg-paper-3 p-6 sm:p-8 flex flex-col justify-between gap-6">
+                <div>
+                  <p className="text-sm font-medium text-cool">Asymmetry metrics</p>
+                  <p className="measured mt-4 text-4xl font-normal text-ink">1 : {rrRatio}</p>
+                  <p className="measured mt-1 text-sm text-muted">Breakeven win rate: {breakevenWinRate}%</p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg bg-[#111923] p-3 border border-[#1C2734]">
-                    <div className="text-[10px] text-[#667383]">REWARD POTENTIAL</div>
-                    <div className="text-base font-bold text-[#22C55E] mt-0.5">+{rewardPts} pts</div>
+                <div className="grid grid-cols-2 gap-4 border-t border-rule pt-5">
+                  <div>
+                    <span className="text-xs text-muted block">Reward potential</span>
+                    <span className="measured text-lg text-ok">+{rewardPts} pts</span>
                   </div>
-                  <div className="rounded-lg bg-[#111923] p-3 border border-[#1C2734]">
-                    <div className="text-[10px] text-[#667383]">RISK EXPOSURE</div>
-                    <div className="text-base font-bold text-[#F05252] mt-0.5">-{riskPts} pts</div>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[#43D9FF]/40 bg-[#111923] p-4 text-center">
-                  <div className="text-xs text-[#9AA7B5]">RISK TO REWARD RATIO</div>
-                  <div className="text-3xl font-bold font-mono text-[#43D9FF] my-1">
-                    1 : {rrRatio}
-                  </div>
-                  <div className="text-[11px] text-[#22C55E] font-semibold">
-                    Required Breakeven Win Rate: {breakevenWinRate}%
+                  <div>
+                    <span className="text-xs text-muted block">Risk exposure</span>
+                    <span className="measured text-lg text-bad">-{riskPts} pts</span>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 3. Options Greeks Estimator */}
           {activeTool === "options" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-xl font-bold font-display text-[#F5F7FA]">
-                  Options Greeks & Sensitivity Estimator
-                </h3>
-                <p className="text-xs text-[#9AA7B5] leading-relaxed">
-                  Approximates option Delta (directional rate of change) and Theta (daily calendar decay) for European-style NIFTY options.
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+              <div className="lg:col-span-6 p-6 sm:p-8 space-y-4">
+                <h3 className="font-display font-medium text-ink">Options Greeks estimator</h3>
+                <p className="text-sm text-ink-2">
+                  Approximates call delta sensitivity and daily theta decay from spot, strike, days to expiry, and IV.
                 </p>
-
-                <div className="grid grid-cols-2 gap-3 text-xs font-mono">
+                <div className="grid grid-cols-2 gap-4 pt-2">
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Spot Price (₹)</label>
-                    <input
-                      type="number"
-                      value={spotPrice}
-                      onChange={(e) => setSpotPrice(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] p-2 text-[#F5F7FA]"
-                    />
+                    <label htmlFor="opt-spot" className="block text-sm text-ink-2 mb-1.5">Spot price</label>
+                    <input id="opt-spot" type="number" value={spotPrice} onChange={(e) => setSpotPrice(Number(e.target.value))} className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Strike Price (₹)</label>
-                    <input
-                      type="number"
-                      value={strikePrice}
-                      onChange={(e) => setStrikePrice(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] p-2 text-[#F5F7FA]"
-                    />
+                    <label htmlFor="opt-strike" className="block text-sm text-ink-2 mb-1.5">Strike price</label>
+                    <input id="opt-strike" type="number" value={strikePrice} onChange={(e) => setStrikePrice(Number(e.target.value))} className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Days to Expiry (DTE): {dte}d</label>
-                    <input
-                      type="range"
-                      min="1"
-                      max="30"
-                      value={dte}
-                      onChange={(e) => setDte(Number(e.target.value))}
-                      className="w-full accent-[#43D9FF]"
-                    />
+                    <label htmlFor="opt-dte" className="block text-sm text-ink-2 mb-1.5">Days to expiry</label>
+                    <input id="opt-dte" type="number" min="1" value={dte} onChange={(e) => setDte(Number(e.target.value))} className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Implied Volatility (IV): {iv}%</label>
-                    <input
-                      type="range"
-                      min="8"
-                      max="40"
-                      value={iv}
-                      onChange={(e) => setIv(Number(e.target.value))}
-                      className="w-full accent-[#43D9FF]"
-                    />
+                    <label htmlFor="opt-iv" className="block text-sm text-ink-2 mb-1.5">Implied volatility (%)</label>
+                    <input id="opt-iv" type="number" min="1" value={iv} onChange={(e) => setIv(Number(e.target.value))} className={inputClass} />
                   </div>
                 </div>
               </div>
 
-              <div className="lg:col-span-6 rounded-xl border border-[#1C2734] bg-[#080D14] p-6 text-xs font-mono space-y-4">
-                <div className="text-[11px] text-[#43D9FF] font-semibold uppercase tracking-wider">
-                  DERIVATIVES GREEKS AUDIT
+              <div className="lg:col-span-6 bg-paper-3 p-6 sm:p-8 flex flex-col justify-between gap-6">
+                <div>
+                  <p className="text-sm font-medium text-cool">Estimated sensitivities</p>
+                  <p className="measured mt-4 text-4xl font-normal text-ink">{approxCallDelta} Δ</p>
+                  <p className="measured mt-1 text-sm text-muted">Approximate Call Delta</p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg bg-[#111923] p-3 border border-[#1C2734]">
-                    <div className="text-[10px] text-[#667383]">ESTIMATED DELTA (Δ)</div>
-                    <div className="text-xl font-bold text-[#43D9FF] mt-0.5">{approxCallDelta}</div>
+                <div className="grid grid-cols-2 gap-4 border-t border-rule pt-5">
+                  <div>
+                    <span className="text-xs text-muted block">Daily theta decay</span>
+                    <span className="measured text-lg text-bad">{approxTheta} pts</span>
                   </div>
-                  <div className="rounded-lg bg-[#111923] p-3 border border-[#1C2734]">
-                    <div className="text-[10px] text-[#667383]">DAILY THETA (Θ) DECAY</div>
-                    <div className="text-xl font-bold text-[#F05252] mt-0.5">{approxTheta} pts/day</div>
+                  <div>
+                    <span className="text-xs text-muted block">Spot / strike ratio</span>
+                    <span className="measured text-lg text-ink-2">{(spotPrice / Math.max(1, strikePrice)).toFixed(4)}</span>
                   </div>
-                </div>
-                <div className="text-[11px] text-[#667383] bg-[#111923] p-3 rounded-lg border border-[#1C2734] leading-relaxed">
-                  Note: Black-Scholes approximations are for educational modeling. SEBI warns that options trading carries extreme non-linear risk.
                 </div>
               </div>
             </div>
           )}
 
-          {/* 4. Brokerage & Taxes Calculator */}
           {activeTool === "brokerage" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-xl font-bold font-display text-[#F5F7FA]">
-                  Statutory Charges & Tax Audit
-                </h3>
-                <p className="text-xs text-[#9AA7B5] leading-relaxed">
-                  Breakdown of statutory costs governing Indian trading (STT, GST, Exchange charges, SEBI turnover fees, Stamp Duty).
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+              <div className="lg:col-span-6 p-6 sm:p-8 space-y-4">
+                <h3 className="font-display font-medium text-ink">Equity delivery brokerage and STT</h3>
+                <p className="text-sm text-ink-2">
+                  Breaks down statutory STT, NSE exchange transaction charges, GST, SEBI turnover fees, and stamp duty.
                 </p>
-
-                <div className="space-y-3 text-xs font-mono">
-                  <div>
-                    <label className="text-[#9AA7B5] block mb-1">Total Transaction Turnover (₹)</label>
-                    <input
-                      type="number"
-                      value={tradeTurnover}
-                      onChange={(e) => setTradeTurnover(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] px-3.5 py-2 text-[#F5F7FA] outline-none"
-                    />
-                  </div>
+                <div className="pt-2">
+                  <label htmlFor="brk-turn" className="block text-sm text-ink-2 mb-1.5">Total trade turnover (₹)</label>
+                  <input id="brk-turn" type="number" value={tradeTurnover} onChange={(e) => setTradeTurnover(Number(e.target.value))} className={inputClass} />
                 </div>
               </div>
 
-              <div className="lg:col-span-6 rounded-xl border border-[#1C2734] bg-[#080D14] p-6 text-xs font-mono space-y-2.5">
-                <div className="flex justify-between pb-2 border-b border-[#1C2734]">
-                  <span className="text-[#9AA7B5]">Securities Transaction Tax (STT 0.1%):</span>
-                  <span className="text-[#F5F7FA]">₹{stt}</span>
+              <div className="lg:col-span-6 bg-paper-3 p-6 sm:p-8 space-y-4">
+                <div className="flex items-baseline justify-between border-b border-rule pb-4">
+                  <span className="text-sm font-medium text-cool">Total statutory and brokerage</span>
+                  <span className="measured text-3xl text-ink">₹{totalTaxes}</span>
                 </div>
-                <div className="flex justify-between pb-2 border-b border-[#1C2734]">
-                  <span className="text-[#9AA7B5]">Exchange Transaction Charge:</span>
-                  <span className="text-[#F5F7FA]">₹{exchangeFees}</span>
-                </div>
-                <div className="flex justify-between pb-2 border-b border-[#1C2734]">
-                  <span className="text-[#9AA7B5]">GST (18% on Brokerage & Txn):</span>
-                  <span className="text-[#F5F7FA]">₹{gst}</span>
-                </div>
-                <div className="flex justify-between pb-2 border-b border-[#1C2734]">
-                  <span className="text-[#9AA7B5]">SEBI Turnover Charges & Stamp Duty:</span>
-                  <span className="text-[#F5F7FA]">₹{(parseFloat(sebiCharges) + parseFloat(stampDuty)).toFixed(1)}</span>
-                </div>
-                <div className="flex justify-between pt-2 border-t border-[#1C2734] font-bold text-sm">
-                  <span className="text-[#43D9FF]">Total Statutory Cost:</span>
-                  <span className="text-[#F5F7FA]">₹{totalTaxes}</span>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted">Brokerage</span>
+                    <span className="measured text-ink-2">₹{brokerageFlat}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted">STT (0.1%)</span>
+                    <span className="measured text-ink-2">₹{stt}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted">Exchange fees</span>
+                    <span className="measured text-ink-2">₹{exchangeFees}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted">GST (18%)</span>
+                    <span className="measured text-ink-2">₹{gst}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted">SEBI charges</span>
+                    <span className="measured text-ink-2">₹{sebiCharges}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted">Stamp duty</span>
+                    <span className="measured text-ink-2">₹{stampDuty}</span>
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 5. CAGR Calculator */}
           {activeTool === "cagr" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-xl font-bold font-display text-[#F5F7FA]">
-                  Compound Annual Growth Rate (CAGR)
-                </h3>
-                <p className="text-xs text-[#9AA7B5] leading-relaxed">
-                  Formula: <code className="text-[#43D9FF]">CAGR = (End Value / Begin Value)^(1/n) - 1</code>.
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+              <div className="lg:col-span-6 p-6 sm:p-8 space-y-4">
+                <h3 className="font-display font-medium text-ink">Compounded annual growth rate</h3>
+                <p className="text-sm text-ink-2">
+                  Measures annualized return across multi-year holding horizons.
                 </p>
-
-                <div className="space-y-3 text-xs font-mono">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Initial Capital (₹)</label>
-                    <input
-                      type="number"
-                      value={initialInv}
-                      onChange={(e) => setInitialInv(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] p-2 text-[#F5F7FA]"
-                    />
+                    <label htmlFor="cagr-init" className="block text-sm text-ink-2 mb-1.5">Initial (₹)</label>
+                    <input id="cagr-init" type="number" value={initialInv} onChange={(e) => setInitialInv(Number(e.target.value))} className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Final Capital (₹)</label>
-                    <input
-                      type="number"
-                      value={finalInv}
-                      onChange={(e) => setFinalInv(Number(e.target.value))}
-                      className="w-full rounded-lg border border-[#1C2734] bg-[#080D14] p-2 text-[#F5F7FA]"
-                    />
+                    <label htmlFor="cagr-final" className="block text-sm text-ink-2 mb-1.5">Final (₹)</label>
+                    <input id="cagr-final" type="number" value={finalInv} onChange={(e) => setFinalInv(Number(e.target.value))} className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-[#9AA7B5] block mb-1">Duration: {years} Years</label>
-                    <input
-                      type="range"
-                      min="1"
-                      max="20"
-                      value={years}
-                      onChange={(e) => setYears(Number(e.target.value))}
-                      className="w-full accent-[#43D9FF]"
-                    />
+                    <label htmlFor="cagr-yrs" className="block text-sm text-ink-2 mb-1.5">Years</label>
+                    <input id="cagr-yrs" type="number" min="1" value={years} onChange={(e) => setYears(Number(e.target.value))} className={inputClass} />
                   </div>
                 </div>
               </div>
 
-              <div className="lg:col-span-6 rounded-xl border border-[#1C2734] bg-[#080D14] p-6 text-center text-xs font-mono flex flex-col justify-center">
-                <div className="text-xs text-[#9AA7B5]">ANNUALIZED GROWTH RATE</div>
-                <div className="text-4xl font-bold font-mono text-[#22C55E] my-2">
-                  {cagr}% CAGR
-                </div>
-                <div className="text-xs text-[#667383]">
-                  Absolute Growth: {(((finalInv - initialInv) / (initialInv || 1)) * 100).toFixed(1)}% over {years} years
-                </div>
+              <div className="lg:col-span-6 bg-paper-3 p-6 sm:p-8 flex flex-col justify-center">
+                <p className="text-sm font-medium text-cool">Annualized return</p>
+                <p className="measured mt-3 text-4xl font-normal text-ok">{cagr}%</p>
+                <p className="measured mt-2 text-sm text-muted">
+                  Absolute gain: ₹{(finalInv - initialInv).toLocaleString("en-IN")}
+                </p>
               </div>
             </div>
           )}
 
-          {/* 6. Portfolio Allocation Calculator */}
           {activeTool === "portfolio" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-xl font-bold font-display text-[#F5F7FA]">
-                  Institutional Asset Allocation Blueprint
-                </h3>
-                <p className="text-xs text-[#9AA7B5] leading-relaxed">
-                  Diversification model dividing corpus across Indian equities, sovereign debt, precious metals, and liquidity reserves.
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+              <div className="lg:col-span-6 p-6 sm:p-8 space-y-4">
+                <h3 className="font-display font-medium text-ink">Model asset allocation</h3>
+                <p className="text-sm text-ink-2">
+                  Compare indicative multi-asset weights by risk tolerance.
                 </p>
-
-                <div className="flex gap-2 text-xs font-mono">
-                  {(["conservative", "balanced", "dynamic"] as const).map((prof) => (
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {(["conservative", "balanced", "dynamic"] as const).map((tier) => (
                     <button
-                      key={prof}
-                      onClick={() => setRiskProfile(prof)}
-                      className={`px-3 py-2 rounded-lg capitalize transition-colors ${
-                        riskProfile === prof
-                          ? "bg-[#43D9FF] text-[#05070B] font-bold"
-                          : "bg-[#111923] text-[#9AA7B5] border border-[#1C2734]"
+                      key={tier}
+                      type="button"
+                      onClick={() => setRiskProfile(tier)}
+                      className={`h-10 rounded-pill border px-4 text-sm font-medium capitalize transition-colors duration-150 active:translate-y-px disabled:opacity-55 cursor-pointer ${
+                        riskProfile === tier
+                          ? "border-accent bg-accent text-accent-ink"
+                          : "border-rule bg-paper-3 text-ink-2 hover:border-rule-2 hover:text-ink"
                       }`}
                     >
-                      {prof}
+                      {tier}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="lg:col-span-6 rounded-xl border border-[#1C2734] bg-[#080D14] p-6 text-xs font-mono space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-[#43D9FF]">Equity & Growth:</span>
-                  <span className="font-bold text-[#F5F7FA]">{allocation.equity}%</span>
+              <div className="lg:col-span-6 bg-paper-3 p-6 sm:p-8 grid grid-cols-2 gap-4">
+                <div className="border-b border-rule pb-3">
+                  <span className="text-xs text-muted block">Equities</span>
+                  <span className="measured text-2xl text-ink">{allocation.equity}%</span>
                 </div>
-                <div className="w-full bg-[#111923] h-2 rounded-full overflow-hidden">
-                  <div className="bg-[#43D9FF] h-full" style={{ width: `${allocation.equity}%` }} />
+                <div className="border-b border-rule pb-3">
+                  <span className="text-xs text-muted block">Fixed income</span>
+                  <span className="measured text-2xl text-ink">{allocation.debt}%</span>
                 </div>
-
-                <div className="flex justify-between pt-2">
-                  <span className="text-[#7C5CFF]">Debt & Fixed Income:</span>
-                  <span className="font-bold text-[#F5F7FA]">{allocation.debt}%</span>
+                <div>
+                  <span className="text-xs text-muted block">Gold hedge</span>
+                  <span className="measured text-2xl text-accent">{allocation.gold}%</span>
                 </div>
-                <div className="w-full bg-[#111923] h-2 rounded-full overflow-hidden">
-                  <div className="bg-[#7C5CFF] h-full" style={{ width: `${allocation.debt}%` }} />
-                </div>
-
-                <div className="flex justify-between pt-2">
-                  <span className="text-[#F5B84B]">Gold & Commodities:</span>
-                  <span className="font-bold text-[#F5F7FA]">{allocation.gold}%</span>
-                </div>
-                <div className="w-full bg-[#111923] h-2 rounded-full overflow-hidden">
-                  <div className="bg-[#F5B84B] h-full" style={{ width: `${allocation.gold}%` }} />
-                </div>
-
-                <div className="flex justify-between pt-2">
-                  <span className="text-[#22C55E]">Cash & Liquid Reserves:</span>
-                  <span className="font-bold text-[#F5F7FA]">{allocation.cash}%</span>
-                </div>
-                <div className="w-full bg-[#111923] h-2 rounded-full overflow-hidden">
-                  <div className="bg-[#22C55E] h-full" style={{ width: `${allocation.cash}%` }} />
+                <div>
+                  <span className="text-xs text-muted block">Liquid cash</span>
+                  <span className="measured text-2xl text-cool">{allocation.cash}%</span>
                 </div>
               </div>
             </div>
           )}
-
-          {/* Bottom Transparency Notice */}
-          <div className="mt-8 pt-4 border-t border-[#1C2734] flex items-center gap-2 text-[11px] font-mono text-[#667383]">
-            <Info className="size-3.5 text-[#43D9FF] shrink-0" />
-            <span>
-              Disclaimer: Financial tools provide mathematical estimation based on user inputs. Calculators do not constitute financial advice, performance guarantees, or predictive certainty.
-            </span>
-          </div>
         </div>
       </Container>
     </section>

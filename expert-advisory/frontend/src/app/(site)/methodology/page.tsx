@@ -30,7 +30,7 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     id: "fundamental",
     title: "Fundamental methodology",
     body: [
-      "Ratios and growth figures — margins, return on equity and capital, leverage, cash flow and valuation multiples — are computed from reported financial statements, and compared with the company's history and sector.",
+      "Ratios and growth figures (margins, return on equity and capital, leverage, cash flow and valuation multiples) are computed from reported financial statements, and compared with the company's history and sector.",
     ],
   },
   {
@@ -60,7 +60,7 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     id: "publication",
     title: "Publication and corrections",
     body: [
-      "Published research carries its publication time, validity period, version number, disclosures and approval record. Published versions are never edited — a correction is issued as a new version and the original remains in the archive.",
+      "Published research carries its publication time, validity period, version number, disclosures and approval record. Published versions are never edited: a correction is issued as a new version and the original remains in the archive.",
     ],
   },
   {
@@ -90,7 +90,6 @@ export default function MethodologyPage() {
   return (
     <>
       <PageHero
-        eyebrow="Transparency"
         title="How our research works"
         lead="Code for calculations. Licensed data for facts. AI for interpretation support. Authorized people for approval and publication."
       />
@@ -100,7 +99,7 @@ export default function MethodologyPage() {
             <ul className="sticky top-24 space-y-2 text-sm">
               {SECTIONS.map((s) => (
                 <li key={s.id}>
-                  <a href={`#${s.id}`} className="text-ink-600 hover:text-brand-700">
+                  <a href={`#${s.id}`} className="text-muted hover:text-ink transition-colors duration-150">
                     {s.title}
                   </a>
                 </li>
@@ -110,17 +109,19 @@ export default function MethodologyPage() {
           <div className="space-y-5">
             {SECTIONS.map((section, index) => (
               <Card key={section.id} id={section.id} className="scroll-mt-24 p-6 sm:p-8">
-                <p className="font-mono text-xs text-teal-600">{String(index + 1).padStart(2, "0")}</p>
-                <h2 className="mt-1 text-xl font-semibold text-ink-950">{section.title}</h2>
+                <div className="flex items-baseline gap-3">
+                  <span className="measured text-xs text-cool">{String(index + 1).padStart(2, "0")}</span>
+                  <h2 className="text-xl font-medium text-ink font-display">{section.title}</h2>
+                </div>
                 {section.body.map((paragraph) => (
-                  <p key={paragraph.slice(0, 24)} className="mt-3 text-[15px] leading-7 text-ink-700">
+                  <p key={paragraph.slice(0, 24)} className="mt-3 text-sm leading-7 text-ink-2">
                     {paragraph}
                   </p>
                 ))}
               </Card>
             ))}
-            <Notice tone="warning" title="No guaranteed returns">
-              Investments in the securities market are subject to market risks. Past performance does not indicate future results.
+            <Notice tone="warning" title="Verification notice">
+              Our methodology is reviewed periodically and updated as data sources or regulatory standards evolve.
             </Notice>
           </div>
         </div>
