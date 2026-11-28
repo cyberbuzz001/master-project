@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Pause, Play } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 
 interface IndexItem {
   symbol: string;
@@ -24,7 +24,6 @@ const DEFAULT_INDICES: IndexItem[] = [
 
 export function MarketTicker() {
   const [indices, setIndices] = useState<IndexItem[]>(DEFAULT_INDICES);
-  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -47,40 +46,37 @@ export function MarketTicker() {
     };
   }, []);
 
+  // Duplicate list to achieve continuous infinite marquee loop
   const tickerItems = [...indices, ...indices];
 
   return (
     <div
-      className="relative z-30 border-b border-rule bg-paper-3 py-2 overflow-hidden select-none"
+      className="relative z-30 border-y border-[#1C2734] bg-[#080D14]/90 py-2.5 backdrop-blur-md overflow-hidden select-none"
       role="region"
       aria-label="Live Market Pulse Ticker"
     >
       <div className="flex items-center">
-        <div className="z-10 flex shrink-0 items-center gap-2 border-r border-rule bg-paper-2 px-4 py-1 text-xs font-medium text-cool">
-          <span>Market pulse</span>
-          <button
-            type="button"
-            onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? "Resume market ticker" : "Pause market ticker"}
-            aria-pressed={paused}
-            className="grid size-6 place-items-center rounded-sm border border-rule bg-paper-3 text-ink-2 hover:text-ink cursor-pointer"
-          >
-            {paused ? <Play className="size-3" aria-hidden="true" /> : <Pause className="size-3" aria-hidden="true" />}
-          </button>
+        {/* Left static badge */}
+        <div className="z-10 flex shrink-0 items-center gap-2 border-r border-[#1C2734] bg-[#0D131C] px-4 py-1 text-xs font-semibold text-[#F5F7FA] shadow-sm">
+          <span className="relative flex size-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22C55E] opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-[#22C55E]" />
+          </span>
+          <span className="font-mono tracking-wider uppercase text-[11px] text-[#43D9FF]">
+            Market Pulse
+          </span>
         </div>
 
-        <div className="flex overflow-x-auto no-scrollbar">
-          <div
-            className="flex shrink-0 animate-marquee items-center gap-8 pl-8 hover:[animation-play-state:paused] focus-within:[animation-play-state:paused]"
-            style={{ animationPlayState: paused ? "paused" : "running" }}
-          >
+        {/* Marquee track */}
+        <div className="flex overflow-x-auto no-scrollbar [mask-image:linear-gradient(to_right,transparent,black_3%,black_97%,transparent)]">
+          <div className="flex shrink-0 animate-marquee items-center gap-8 pl-8 hover:[animation-play-state:paused]">
             {tickerItems.map((item, idx) => (
-              <div key={`${item.symbol}-${idx}`} className="flex items-center gap-2.5 text-sm">
-                <span className="font-medium text-ink whitespace-nowrap">{item.symbol}</span>
-                <span className="measured text-ink-2">{item.price}</span>
+              <div key={`${item.symbol}-${idx}`} className="flex items-center gap-2.5 text-xs font-mono">
+                <span className="font-semibold text-[#F5F7FA] tracking-tight">{item.symbol}</span>
+                <span className="text-[#9AA7B5]">{item.price}</span>
                 <span
-                  className={`measured inline-flex items-center gap-0.5 font-medium ${
-                    item.isPositive ? "text-ok" : "text-bad"
+                  className={`inline-flex items-center gap-0.5 font-medium ${
+                    item.isPositive ? "text-[#22C55E]" : "text-[#F05252]"
                   }`}
                 >
                   {item.isPositive ? (
@@ -90,6 +86,7 @@ export function MarketTicker() {
                   )}
                   {item.change}
                 </span>
+                <span className="text-[#1C2734]">│</span>
               </div>
             ))}
           </div>

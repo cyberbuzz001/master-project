@@ -15,7 +15,7 @@ const FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: "Is Expert Stocks Consultancy registered with SEBI?",
-    a: "Our regulatory details (the legal entity, registration category and number, and the people responsible for research) are published in the Trust Center once verified. Please rely only on the details shown there.",
+    a: "Our regulatory details — the legal entity, registration category and number, and the people responsible for research — are published in the Trust Center once verified. Please rely only on the details shown there.",
   },
   {
     q: "Why do I need a risk assessment first?",
@@ -42,31 +42,24 @@ const FAQS: Array<{ q: string; a: string }> = [
 export default function FaqPage() {
   return (
     <>
-      <PageHero title="Frequently asked questions" />
+      <PageHero eyebrow="FAQ" title="Frequently asked questions" />
       <Section>
-        <div className="max-w-3xl console-panels divide-y divide-rule">
+        <div className="mx-auto max-w-3xl divide-y divide-[#1C2734] rounded-2xl bg-[#0D131C] border border-[#1C2734]">
           {FAQS.map((item) => (
             <details key={item.q} className="group px-6 py-5 [&_summary::-webkit-details-marker]:hidden">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-ink">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-[#F5F7FA]">
                 {item.q}
-                <span className="measured grid size-6 shrink-0 place-items-center rounded-sm border border-rule bg-paper-3 text-cool transition-transform duration-150 group-open:rotate-45" aria-hidden="true">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#111923] text-[#43D9FF] transition-transform group-open:rotate-45" aria-hidden="true">
                   +
                 </span>
               </summary>
-              <p className="mt-3 text-sm leading-7 text-ink-2">{item.a}</p>
+              <p className="mt-3 text-[15px] leading-7 text-[#9AA7B5]">{item.a}</p>
             </details>
           ))}
         </div>
-        <p className="mt-8 max-w-3xl text-sm text-ink-2">
-          More questions?{" "}
-          <Link href="/contact" className="font-medium text-accent underline underline-offset-4 hover:text-ink">
-            Contact our team
-          </Link>{" "}
-          or read the{" "}
-          <Link href="/legal/grievance-redressal" className="font-medium text-accent underline underline-offset-4 hover:text-ink">
-            grievance process
-          </Link>
-          .
+        <p className="mx-auto mt-8 max-w-3xl text-sm text-[#9AA7B5]">
+          More questions? <Link href="/contact" className="font-medium text-brand-700 underline underline-offset-2">Contact our team</Link> or read the{" "}
+          <Link href="/legal/grievance-redressal" className="font-medium text-brand-700 underline underline-offset-2">grievance process</Link>.
         </p>
       </Section>
       <script

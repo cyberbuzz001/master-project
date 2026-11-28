@@ -1,20 +1,27 @@
 import type { Metadata, Viewport } from "next";
-import { Host_Grotesk, Atkinson_Hyperlegible_Mono } from "next/font/google";
+import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
-const hostGrotesk = Host_Grotesk({
-  variable: "--font-host-grotesk",
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
   subsets: ["latin"],
   display: "swap",
-  weight: ["400", "500"],
+  weight: ["500", "600", "700"],
 });
 
-const atkinsonMono = Atkinson_Hyperlegible_Mono({
-  variable: "--font-atkinson-mono",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
   display: "swap",
-  weight: ["400", "500"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  display: "swap",
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -42,7 +49,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#14161a",
+  themeColor: "#05070B",
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
@@ -56,9 +63,9 @@ export default function RootLayout({
   return (
     <html
       lang="en-IN"
-      className={`${hostGrotesk.variable} ${atkinsonMono.variable} h-full dark overflow-x-clip`}
+      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} h-full dark selection:bg-[#43D9FF]/20 selection:text-[#43D9FF]`}
     >
-      <body className="min-h-full flex flex-col bg-paper text-ink font-sans antialiased overflow-x-clip">
+      <body className="min-h-full flex flex-col bg-[#05070B] text-[#F5F7FA] font-sans antialiased overflow-x-hidden">
         {children}
       </body>
     </html>

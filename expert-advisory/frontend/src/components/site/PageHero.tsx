@@ -1,24 +1,36 @@
 import type { ReactNode } from "react";
-import { Container } from "../ui";
+import { Container, Eyebrow } from "../ui";
 
 export function PageHero({
+  eyebrow,
   title,
   lead,
   children,
 }: {
-  eyebrow?: string;
+  eyebrow: string;
   title: ReactNode;
   lead?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <section className="border-b border-rule bg-paper py-16 sm:py-24">
-      <Container>
-        <h1 className="max-w-3xl font-display font-medium tracking-display text-ink text-balance">
+    <section className="relative overflow-hidden border-b border-[#1C2734] bg-[#05070B] py-16 sm:py-24">
+      {/* Background Tech Pattern */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-grid-pattern opacity-25 [mask-image:radial-gradient(ellipse_at_top,black,transparent_75%)]"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute left-1/2 top-0 size-96 -translate-x-1/2 rounded-full bg-[#43D9FF]/5 blur-[120px]"
+        aria-hidden="true"
+      />
+
+      <Container className="relative z-10">
+        <Eyebrow className="mb-3">{eyebrow}</Eyebrow>
+        <h1 className="max-w-3xl text-3xl sm:text-5xl font-bold tracking-tight text-[#F5F7FA] font-display text-balance">
           {title}
         </h1>
         {lead && (
-          <p className="mt-4 lead text-ink-2 text-pretty">
+          <p className="mt-4 max-w-2xl text-base sm:text-lg leading-relaxed text-[#9AA7B5] text-pretty">
             {lead}
           </p>
         )}
@@ -40,8 +52,8 @@ export function Section({
   return (
     <section
       className={`${
-        tone === "muted" ? "bg-paper-3" : "bg-paper"
-      } py-16 sm:py-24 border-b border-rule text-ink ${className}`}
+        tone === "muted" ? "bg-[#080D14]" : "bg-[#05070B]"
+      } py-16 sm:py-24 border-b border-[#1C2734] text-[#F5F7FA] ${className}`}
     >
       <Container>{children}</Container>
     </section>

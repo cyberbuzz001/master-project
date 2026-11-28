@@ -1,88 +1,181 @@
-/* Hallmark · shape: Marquee Hero · genre: modern-minimal · theme: Console (deal 1/3, seed indian-equities-derivatives-research-f63f·eaa32834·2026-11-28·r0) · redesign: full
- * hero: Stage · nav: search-led bar · footer: letter close · imagery: product · signature: live NSE/BSE instrument readout beside headline · console: graphite
- * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V5 · weakest: E, legacy hex literals and transition-all across components; lifted all site surfaces into Console tokens */
 @import "tailwindcss";
-@import "./tokens.css";
-@import "./base.css" layer(base);
+
+/*
+ * Expert Stocks Consultancy — Institutional Market Intelligence Design System
+ * 
+ * Theme Tokens & Colors:
+ * Base Background: #05070B
+ * Secondary Background: #080D14
+ * Surface: #0D131C
+ * Elevated Surface: #111923
+ * Border: #1C2734
+ * Primary Text: #F5F7FA
+ * Secondary Text: #9AA7B5
+ * Muted: #667383
+ * Primary Accent: #43D9FF (Restrained Cyan)
+ * Secondary Accent: #7C5CFF (Restrained Violet)
+ * Positive: #22C55E (Market Green)
+ * Negative: #F05252 (Market Red)
+ * Warning: #F5B84B (Market Amber)
+ */
 
 @theme {
-  /* Legacy compatibility aliases mapped to Console tokens for internal portal/CRM routes */
-  --font-sans: var(--font-body);
-  --font-mono: var(--font-outlier);
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 
-  --color-bg-base: var(--color-paper);
-  --color-bg-secondary: var(--color-paper-3);
-  --color-surface-dark: var(--color-paper-2);
-  --color-surface-elevated: var(--color-paper-2);
-  --color-border-dark: var(--color-rule);
-  --color-border-bright: var(--color-rule-2);
+  --color-bg-base: #05070B;
+  --color-bg-secondary: #080D14;
+  --color-surface-dark: #0D131C;
+  --color-surface-elevated: #111923;
+  --color-border-dark: #1C2734;
+  --color-border-bright: #283749;
 
-  --color-text-main: var(--color-ink);
-  --color-text-secondary: var(--color-ink-2);
-  --color-text-muted: var(--color-muted);
+  --color-text-main: #F5F7FA;
+  --color-text-secondary: #9AA7B5;
+  --color-text-muted: #667383;
 
-  --color-accent-cyan: var(--color-cool);
-  --color-accent-violet: var(--color-accent);
-  --color-positive: var(--color-ok);
-  --color-negative: var(--color-bad);
-  --color-warning: var(--color-accent);
+  --color-accent-cyan: #43D9FF;
+  --color-accent-violet: #7C5CFF;
+  --color-positive: #22C55E;
+  --color-negative: #F05252;
+  --color-warning: #F5B84B;
 
-  --animate-marquee: marquee 42s linear infinite;
+  /* Brand Palette (Cyan / Electric Blue) */
+  --color-brand-50: #061A24;
+  --color-brand-100: #0B2B3C;
+  --color-brand-200: #0F435C;
+  --color-brand-300: #196D94;
+  --color-brand-400: #43D9FF;
+  --color-brand-500: #38bdf8;
+  --color-brand-600: #0284c7;
+  --color-brand-700: #0369a1;
+  --color-brand-800: #075985;
+  --color-brand-900: #0c4a6e;
+  --color-brand-950: #082f49;
+
+  /* Institutional Ink Ramp (High contrast dark theme surfaces & typography) */
+  --color-ink-50: #0B1220;
+  --color-ink-100: #0E1624;
+  --color-ink-200: #1E293B;
+  --color-ink-300: #94A3B8;
+  --color-ink-400: #A8B4C4;
+  --color-ink-500: #CBD5E1;
+  --color-ink-600: #E2E8F0;
+  --color-ink-700: #F1F5F9;
+  --color-ink-800: #F8FAFC;
+  --color-ink-900: #FFFFFF;
+  --color-ink-950: #FFFFFF;
+
+  --animate-marquee: marquee 35s linear infinite;
+  --animate-pulse-subtle: pulse-subtle 4s ease-in-out infinite;
 
   @keyframes marquee {
     0% { transform: translateX(0%); }
     100% { transform: translateX(-50%); }
   }
+
+  @keyframes pulse-subtle {
+    0%, 100% { opacity: 0.35; transform: scale(1); }
+    50% { opacity: 0.65; transform: scale(1.03); }
+  }
 }
 
-/* Console surface utilities — hairline panels cut from one surface, no glow or lift */
-.console-panels {
-  display: grid;
-  gap: var(--rule-hair);
-  background: var(--color-rule);
-  color: var(--color-ink);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: var(--radius-card);
-  overflow: hidden;
+@layer base {
+  html {
+    color: #F5F7FA;
+    background-color: #05070B;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-inter), sans-serif;
+    background-color: #05070B;
+    color: #F5F7FA;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-space-grotesk), sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  /* JetBrains Mono applied to financial data classes */
+  .font-mono,
+  .metric-value,
+  .ticker-symbol,
+  .price-display {
+    font-family: var(--font-jetbrains-mono), monospace;
+  }
+
+  :focus-visible {
+    outline: 2px solid #43D9FF;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
-.console-panels > * {
-  background: var(--color-paper-2);
-  color: var(--color-ink);
+/* Institutional Design Utilities */
+.bg-grid-pattern {
+  background-size: 40px 40px;
+  background-image: 
+    linear-gradient(to right, rgba(28, 39, 52, 0.4) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 39, 52, 0.4) 1px, transparent 1px);
 }
 
-.measured,
-.metric-value,
-.ticker-symbol,
-.price-display {
-  font-family: var(--font-outlier);
-  font-variant-numeric: tabular-nums slashed-zero;
+.bg-radial-glow {
+  background: radial-gradient(circle 800px at 50% 100px, rgba(67, 217, 255, 0.06), transparent 70%);
 }
 
-/* Legacy utility classes mapped cleanly without glow/blur/lift */
 .glass-nav {
-  background: var(--color-paper);
-  border-bottom: var(--rule-hair) solid var(--color-rule);
+  background: rgba(5, 7, 11, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid #1C2734;
 }
 
 .glass-card {
-  background: var(--color-paper-2);
-  color: var(--color-ink);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: var(--radius-card);
-  transition: border-color var(--dur-short) var(--ease-out);
+  background: #0D131C;
+  border: 1px solid #1C2734;
+  border-radius: 0.75rem;
+  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .glass-card:hover {
-  border-color: var(--color-rule-2);
+  border-color: #283749;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px -10px rgba(5, 7, 11, 0.7), 0 0 20px -5px rgba(67, 217, 255, 0.05);
 }
 
 .glass-card-elevated {
-  background: var(--color-paper-2);
-  color: var(--color-ink);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: var(--radius-card);
+  background: #111923;
+  border: 1px solid #1C2734;
+  border-radius: 0.75rem;
+}
+
+/* Custom Scrollbar for Terminals & Lists */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #05070B;
+}
+::-webkit-scrollbar-thumb {
+  background: #1C2734;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #283749;
 }
 
 /* Institutional Clean Print Stylesheet */
@@ -92,6 +185,7 @@
     margin: 12mm 15mm;
   }
 
+  /* Hide non-printable web chrome: headers, navbars, footers, cookies, breadcrumbs, action buttons */
   header,
   footer,
   nav,
@@ -108,11 +202,26 @@
   #main,
   section,
   main {
-    background: var(--color-ink) !important;
-    color: var(--color-paper-3) !important;
+    background-color: #FFFFFF !important;
+    background: #FFFFFF !important;
+    color: #0F172A !important;
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
+  }
+
+  /* Force cards, borders and text to crisp print contrast */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  p, span, h1, h2, h3, h4, h5, h6, dt, dd, li {
+    color: #0F172A !important;
+  }
+
+  div, article, section {
+    box-shadow: none !important;
   }
 }
