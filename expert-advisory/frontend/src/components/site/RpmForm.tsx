@@ -25,6 +25,7 @@ import {
 import { api } from "@/lib/api-client";
 import { Button, Card, Field, Input, Select, Badge, Notice } from "../ui";
 import { generateSuitabilityPdfDocument } from "@/lib/pdf-generator";
+import { HI_QUESTIONS, HI_RISK_BANDS, RPM_UI_COPY, type RpmLang } from "@/lib/rpm-i18n";
 
 export interface QuestionDef {
   id: number;
@@ -510,9 +511,76 @@ export function RpmForm({
   consentText?: string | null;
 }) {
   const formId = useId();
+  const [lang, setLang] = useState<RpmLang>("en");
+  const copy = RPM_UI_COPY[lang];
   // 1: Contact, 2: Questionnaire, 2.5: Review, 3: Completed Result
   const [viewState, setViewState] = useState<"contact" | "questions" | "review" | "result">("contact");
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+
+  const getQText = (q: QuestionDef) => {
+    if (lang === "hi") {
+      const hi = HI_QUESTIONS[q.code];
+      if (hi) {
+        return {
+          sectionTitle: hi.sectionTitle,
+          question: hi.question,
+          help: hi.help ?? q.help,
+        };
+      }
+    }
+    return {
+      sectionTitle: q.sectionTitle,
+      question: q.question,
+      help: q.help,
+    };
+  };
+
+  const getOptLabel = (q: QuestionDef, opt: QuestionDef["options"][0]) => {
+    if (lang === "hi") {
+      return HI_QUESTIONS[q.code]?.options[opt.value] ?? opt.label;
+    }
+    return opt.label;
+  };
+
+  const getBandCopy = (band: RiskBand) => {
+    if (lang === "hi") {
+      return HI_RISK_BANDS[band.tier];
+    }
+    return {
+      tierLabel: band.tier,
+      summary: band.summary,
+      suitability: band.suitability,
+      warnings: band.warnings,
+    };
+  };
+
+  const renderLangToggle = () => (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#1C2734] bg-[#080D14] px-3.5 py-2 mb-4">
+      <span className="text-xs font-medium text-[#9AA7B5]">{copy.languageLabel}</span>
+      <div role="group" aria-label="Select assessment language" className="inline-flex rounded-lg border border-[#1C2734] bg-[#0D131C] p-0.5">
+        <button
+          type="button"
+          onClick={() => setLang("en")}
+          aria-pressed={lang === "en"}
+          className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+            lang === "en" ? "bg-[#43D9FF] text-[#05070B]" : "text-[#9AA7B5] hover:text-[#F5F7FA]"
+          }`}
+        >
+          English
+        </button>
+        <button
+          type="button"
+          onClick={() => setLang("hi")}
+          aria-pressed={lang === "hi"}
+          className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+            lang === "hi" ? "bg-[#43D9FF] text-[#05070B]" : "text-[#9AA7B5] hover:text-[#F5F7FA]"
+          }`}
+        >
+          हिन्दी
+        </button>
+      </div>
+    </div>
+  );
 
   // Investor Basic Details
   const [formData, setFormData] = useState({
@@ -665,10 +733,10 @@ export function RpmForm({
   };
 
   const validateContact = () => {
-    if (!formData.fullName.trim()) return "Please enter your full name.";
+    if (!formData.fullName.trim()) return copy.errNameRequired;
     const cleanPhone = formData.mobile.replace(/\D/g, "");
-    if (cleanPhone.length < 10) return "Please enter a valid 10-digit Indian mobile number.";
-    if (formData.email && !formData.email.includes("@")) return "Please enter a valid email address.";
+    if (cleanPhone.length < 10) return copy.errMobileInvalid;
+    if (formData.email && !formData.email.includes("@")) return copy.errEmailInvalid;
     return null;
   };
 
@@ -858,25 +926,27 @@ export function RpmForm({
   // ==========================================
   if (viewState === "result" && submissionResult) {
     const { leadCode, compositeScore, financialScore, riskScore, knowledgeScore, disciplineScore, band, criticalNotes } = submissionResult;
+    const bandCopy = getBandCopy(band);
     return (
       <div className="space-y-6">
+        {renderLangToggle()}
         <Card className="p-6 sm:p-8 border border-[#1C2734] bg-gradient-to-b from-[#111923] via-[#0D131C] to-[#080D14] shadow-2xl rounded-2xl">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1C2734] pb-6">
             <div>
               <div className="inline-flex items-center gap-2 rounded-full bg-[#43D9FF]/10 px-3 py-0.5 text-xs font-mono font-medium text-[#43D9FF]">
                 <ShieldCheck className="size-3.5" />
-                <span>SEBI SUITABILITY AUDIT &bull; REF: {leadCode}</span>
+                <span>{copy.auditRefPrefix} {leadCode}</span>
               </div>
               <h3 className="text-2xl sm:text-3xl font-bold text-[#F5F7FA] mt-2 font-display">
-                Your Risk Classification: <span style={{ color: band.color }}>{band.tier}</span>
+                {copy.riskClassification} <span style={{ color: band.color }}>{bandCopy.tierLabel}</span>
               </h3>
               <p className="text-xs text-[#9AA7B5] mt-1">
-                Suitability Assessed for: <strong className="text-[#F5F7FA]">{formData.fullName}</strong> (+91 {formData.mobile.slice(-10)})
+                {copy.assessedFor} <strong className="text-[#F5F7FA]">{formData.fullName}</strong> (+91 {formData.mobile.slice(-10)})
               </p>
             </div>
             <div className="flex items-center gap-4">
               <div className="text-right">
-                <span className="text-xs text-[#667383] block uppercase tracking-wider font-mono">Suitability Score</span>
+                <span className="text-xs text-[#667383] block uppercase tracking-wider font-mono">{copy.suitabilityScore}</span>
                 <span className="text-4xl font-extrabold font-mono text-[#F5F7FA]">
                   {compositeScore} <span className="text-sm font-normal text-[#667383]">/ 100</span>
                 </span>
@@ -888,28 +958,28 @@ export function RpmForm({
           {/* Dimensional Breakdown Meters */}
           <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl bg-[#080D14] p-3.5 border border-[#1C2734]">
-              <span className="text-[11px] font-mono uppercase text-[#667383]">Financial Capacity</span>
+              <span className="text-[11px] font-mono uppercase text-[#667383]">{copy.financialCapacity}</span>
               <p className="text-lg font-bold text-[#43D9FF] font-mono mt-1">{financialScore}%</p>
               <div className="mt-1.5 h-1.5 w-full bg-[#1C2734] rounded-full overflow-hidden">
                 <div className="h-full bg-[#43D9FF] rounded-full" style={{ width: `${financialScore}%` }} />
               </div>
             </div>
             <div className="rounded-xl bg-[#080D14] p-3.5 border border-[#1C2734]">
-              <span className="text-[11px] font-mono uppercase text-[#667383]">Risk Tolerance</span>
+              <span className="text-[11px] font-mono uppercase text-[#667383]">{copy.riskTolerance}</span>
               <p className="text-lg font-bold text-[#F5B84B] font-mono mt-1">{riskScore}%</p>
               <div className="mt-1.5 h-1.5 w-full bg-[#1C2734] rounded-full overflow-hidden">
                 <div className="h-full bg-[#F5B84B] rounded-full" style={{ width: `${riskScore}%` }} />
               </div>
             </div>
             <div className="rounded-xl bg-[#080D14] p-3.5 border border-[#1C2734]">
-              <span className="text-[11px] font-mono uppercase text-[#667383]">Market Knowledge</span>
+              <span className="text-[11px] font-mono uppercase text-[#667383]">{copy.marketKnowledge}</span>
               <p className="text-lg font-bold text-[#7C5CFF] font-mono mt-1">{knowledgeScore}%</p>
               <div className="mt-1.5 h-1.5 w-full bg-[#1C2734] rounded-full overflow-hidden">
                 <div className="h-full bg-[#7C5CFF] rounded-full" style={{ width: `${knowledgeScore}%` }} />
               </div>
             </div>
             <div className="rounded-xl bg-[#080D14] p-3.5 border border-[#1C2734]">
-              <span className="text-[11px] font-mono uppercase text-[#667383]">Trading Discipline</span>
+              <span className="text-[11px] font-mono uppercase text-[#667383]">{copy.tradingDiscipline}</span>
               <p className="text-lg font-bold text-[#22C55E] font-mono mt-1">{disciplineScore}%</p>
               <div className="mt-1.5 h-1.5 w-full bg-[#1C2734] rounded-full overflow-hidden">
                 <div className="h-full bg-[#22C55E] rounded-full" style={{ width: `${disciplineScore}%` }} />
@@ -922,7 +992,7 @@ export function RpmForm({
             <div className="mt-6 rounded-xl border border-[#F5B84B]/40 bg-[#F5B84B]/10 p-4 space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#F5B84B]">
                 <AlertTriangle className="size-4 shrink-0 text-[#F5B84B]" />
-                <span>Special Suitability Review Flags Detected</span>
+                <span>{copy.specialFlagsDetected}</span>
               </div>
               <ul className="space-y-1.5 text-xs text-[#F5F7FA]">
                 {criticalNotes.map((note, idx) => (
@@ -937,14 +1007,14 @@ export function RpmForm({
 
           <div className="mt-6 space-y-5">
             <div>
-              <h4 className="text-sm font-semibold text-[#F5F7FA]">Profile Analysis</h4>
-              <p className="text-sm text-[#9AA7B5] mt-1 leading-relaxed">{band.summary}</p>
+              <h4 className="text-sm font-semibold text-[#F5F7FA]">{copy.profileAnalysis}</h4>
+              <p className="text-sm text-[#9AA7B5] mt-1 leading-relaxed">{bandCopy.summary}</p>
             </div>
 
             <div>
-              <h4 className="text-sm font-semibold text-[#F5F7FA]">Permissible Research & Advisory Strategies:</h4>
+              <h4 className="text-sm font-semibold text-[#F5F7FA]">{copy.permissibleStrategies}</h4>
               <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                {band.suitability.map((item, i) => (
+                {bandCopy.suitability.map((item, i) => (
                   <li key={i} className="flex items-center gap-2.5 rounded-lg bg-[#080D14] p-2.5 border border-[#1C2734] text-xs text-[#F5F7FA]">
                     <CheckCircle2 className="size-4 shrink-0 text-[#43D9FF]" />
                     <span>{item}</span>
@@ -953,8 +1023,8 @@ export function RpmForm({
               </ul>
             </div>
 
-            <Notice tone={band.badgeTone === "danger" ? "warning" : "brand"} title="Statutory Advisory Guidelines" className="mt-4">
-              {band.warnings}
+            <Notice tone={band.badgeTone === "danger" ? "warning" : "brand"} title={copy.statutoryGuidelines} className="mt-4">
+              {bandCopy.warnings}
             </Notice>
 
             {/* Automatic Email Notification Box */}
@@ -965,12 +1035,12 @@ export function RpmForm({
                 </div>
                 <div>
                   <span className="text-xs font-semibold text-[#F5F7FA] block">
-                    Certificate Sent from info@expertstocks.in
+                    {copy.certificateSentTitle}
                   </span>
                   <p className="text-[11px] text-[#9AA7B5]">
                     {formData.email
-                      ? `Dispatched automatically to ${formData.email}. Please inspect your inbox or spam.`
-                      : "Provide an email during consultation or retake to receive digital copies."}
+                      ? copy.certificateSentDesc(formData.email)
+                      : copy.certificateNoEmailDesc}
                   </p>
                 </div>
               </div>
@@ -982,7 +1052,7 @@ export function RpmForm({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#1C2734] bg-[#111923] px-3.5 py-1.5 text-xs font-medium text-[#43D9FF] hover:bg-[#162130] transition-all cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`size-3 ${resendingEmail ? "animate-spin" : ""}`} />
-                  {resendingEmail ? "Sending..." : "Resend Email"}
+                  {resendingEmail ? copy.sending : copy.resendEmail}
                 </button>
               )}
             </div>
@@ -997,8 +1067,8 @@ export function RpmForm({
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="size-5 text-[#43D9FF]" />
                 <div>
-                  <span className="font-bold text-[#F5F7FA] block">Official SEBI Suitability Certificate</span>
-                  <span className="text-[11px] text-[#9AA7B5]">A4 formatted with letterhead, score breakdown, and compliance seal.</span>
+                  <span className="font-bold text-[#F5F7FA] block">{copy.pdfTitle}</span>
+                  <span className="text-[11px] text-[#9AA7B5]">{copy.pdfDesc}</span>
                 </div>
               </div>
               <Button 
@@ -1007,7 +1077,7 @@ export function RpmForm({
                 onClick={handleDownloadPdf}
                 className="gap-2 font-bold shadow-md cursor-pointer"
               >
-                <Download className="size-4" /> Download Official PDF Certificate
+                <Download className="size-4" /> {copy.downloadPdf}
               </Button>
             </div>
           </div>
@@ -1021,7 +1091,7 @@ export function RpmForm({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-lg bg-[#22C55E] px-5 py-2.5 text-sm font-bold text-black shadow-md hover:bg-[#1eb054] transition-all"
             >
-              <MessageSquare className="size-4" /> Discuss Results on WhatsApp &rarr;
+              <MessageSquare className="size-4" /> {copy.discussWhatsApp} &rarr;
             </a>
 
             <button
@@ -1031,7 +1101,7 @@ export function RpmForm({
               }}
               className="inline-flex items-center gap-1.5 text-xs text-[#667383] hover:text-[#9AA7B5] underline cursor-pointer"
             >
-              <RefreshCw className="size-3" /> Retake Assessment
+              <RefreshCw className="size-3" /> {copy.retakeAssessment}
             </button>
           </div>
         </Card>
@@ -1045,68 +1115,67 @@ export function RpmForm({
   if (viewState === "contact") {
     return (
       <form onSubmit={handleNextToQuestions} className="space-y-5">
+        {renderLangToggle()}
         {formError && <Notice tone="danger">{formError}</Notice>}
 
         <div className="flex items-center justify-between pb-3 border-b border-[#1C2734]">
           <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#43D9FF]">
-            Step 1 of 3: Investor Information
+            {copy.step1Title}
           </span>
-          <span className="text-xs text-[#667383]">SEBI Suitability Mandatory Record</span>
+          <span className="text-xs text-[#667383]">{copy.step1Badge}</span>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Full Name (as per PAN / Demat)" htmlFor={`${formId}-name`}>
+          <Field label={copy.fullNameLabel} htmlFor={`${formId}-name`}>
             <Input
               id={`${formId}-name`}
               required
-              placeholder="e.g. Ramesh Kumar"
+              placeholder={copy.fullNamePlaceholder}
               value={formData.fullName}
               onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
             />
           </Field>
 
-          <Field label="10-digit Mobile Number" htmlFor={`${formId}-mobile`}>
+          <Field label={copy.mobileLabel} htmlFor={`${formId}-mobile`}>
             <Input
               id={`${formId}-mobile`}
               type="tel"
               required
-              placeholder="98765 43210"
+              placeholder={copy.mobilePlaceholder}
               value={formData.mobile}
               onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
             />
           </Field>
 
-          <Field label="Email Address (for Suitability Certificate)" htmlFor={`${formId}-email`} optional>
+          <Field label={copy.emailLabel} htmlFor={`${formId}-email`} optional>
             <Input
               id={`${formId}-email`}
               type="email"
-              placeholder="ramesh@example.com"
+              placeholder={copy.emailPlaceholder}
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
             />
           </Field>
 
-          <Field label="Residential City & State" htmlFor={`${formId}-city`} optional>
+          <Field label={copy.cityLabel} htmlFor={`${formId}-city`} optional>
             <Input
               id={`${formId}-city`}
-              placeholder="e.g. Pune, Maharashtra"
+              placeholder={copy.cityPlaceholder}
               value={formData.city}
               onChange={(e) => setFormData({ ...formData, city: e.target.value })}
             />
           </Field>
         </div>
 
-        <Field label="Proposed Trading Capital Allocation" htmlFor={`${formId}-capital`} optional>
+        <Field label={copy.capitalLabel} htmlFor={`${formId}-capital`} optional>
           <Select
             id={`${formId}-capital`}
             value={formData.capitalRange}
             onChange={(e) => setFormData({ ...formData, capitalRange: e.target.value })}
           >
-            <option value="">Prefer to discuss with advisor</option>
-            <option value="under_1l">Under ₹1 Lakh</option>
-            <option value="1l_5l">₹1 Lakh to ₹5 Lakhs</option>
-            <option value="5l_25l">₹5 Lakhs to ₹25 Lakhs (HNI Tier)</option>
-            <option value="above_25l">Above ₹25 Lakhs (Ultra HNI Bespoke)</option>
+            {copy.capitalOptions.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
           </Select>
         </Field>
 
@@ -1118,18 +1187,18 @@ export function RpmForm({
               onChange={(e) => setFormData({ ...formData, consentWhatsApp: e.target.checked })}
               className="size-4 accent-[#43D9FF] rounded"
             />
-            <span>Receive your audited suitability certificate and research alerts via WhatsApp.</span>
+            <span>{copy.whatsappConsent}</span>
           </label>
         </div>
 
         <div className="pt-2">
           <Button type="submit" variant="primary" className="w-full justify-center">
-            Proceed to 20 Suitability Questions <ArrowRight className="ml-2 size-4" />
+            {copy.proceedBtn} <ArrowRight className="ml-2 size-4" />
           </Button>
         </div>
 
         <p className="text-[11px] text-[#667383] text-center leading-relaxed">
-          {consentText || "By continuing, you agree that Expert Stocks Consultancy may securely record and evaluate your responses in compliance with SEBI (Research Analysts) Regulations, 2014."}
+          {consentText || copy.defaultConsent}
         </p>
       </form>
     );
@@ -1140,19 +1209,22 @@ export function RpmForm({
   // ==========================================
   if (viewState === "questions") {
     const activeQ = TOP_20_QUESTIONS[currentQuestionIndex];
+    const activeQText = getQText(activeQ);
+    const activeBandCopy = getBandCopy(evaluation.band);
     const currentVal = answers[activeQ.code];
     const progressPercent = Math.round(((currentQuestionIndex + 1) / TOP_20_QUESTIONS.length) * 100);
 
     return (
       <div className="space-y-6">
+        {renderLangToggle()}
         {/* Progress & Section Header */}
         <div className="space-y-2 border-b border-[#1C2734] pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#43D9FF]">
-              Question {activeQ.id} of {TOP_20_QUESTIONS.length}
+              {copy.questionOf(activeQ.id, TOP_20_QUESTIONS.length)}
             </span>
             <span className="rounded-full bg-[#080D14] px-3 py-1 text-[11px] font-mono text-[#9AA7B5] border border-[#1C2734]">
-              {activeQ.sectionTitle}
+              {activeQText.sectionTitle}
             </span>
           </div>
 
@@ -1165,8 +1237,8 @@ export function RpmForm({
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-[#667383]">
-            <span>{progressPercent}% Complete</span>
-            <span>Live Score: {evaluation.compositeScore}/100 &bull; Tier: <strong style={{ color: evaluation.band.color }}>{evaluation.band.tier}</strong></span>
+            <span>{copy.percentComplete(progressPercent)}</span>
+            <span>{copy.liveScore}: {evaluation.compositeScore}/100 &bull; {copy.tier}: <strong style={{ color: evaluation.band.color }}>{activeBandCopy.tierLabel}</strong></span>
           </div>
         </div>
 
@@ -1176,16 +1248,16 @@ export function RpmForm({
             {activeQ.criticalQuestion && (
               <div className="inline-flex items-center gap-1.5 rounded-md bg-[#F5B84B]/10 px-2 py-0.5 text-[10px] font-mono font-semibold uppercase text-[#F5B84B] mb-2 border border-[#F5B84B]/20">
                 <AlertTriangle className="size-3" />
-                <span>Critical SEBI Suitability Check</span>
+                <span>{copy.criticalBadge}</span>
               </div>
             )}
             <h3 className="text-base sm:text-lg font-bold text-[#F5F7FA]">
-              {activeQ.question}
+              {activeQText.question}
             </h3>
-            {activeQ.help && (
+            {activeQText.help && (
               <p className="mt-1 text-xs text-[#9AA7B5] flex items-center gap-1.5">
                 <Info className="size-3.5 shrink-0 text-[#43D9FF]" />
-                <span>{activeQ.help}</span>
+                <span>{activeQText.help}</span>
               </p>
             )}
           </div>
@@ -1220,7 +1292,7 @@ export function RpmForm({
                     className="size-4 mt-0.5 accent-[#43D9FF] cursor-pointer"
                   />
                   <div className="flex-1">
-                    <span>{opt.label}</span>
+                    <span>{getOptLabel(activeQ, opt)}</span>
                   </div>
                   {checked && <Check className="size-4 shrink-0 text-[#43D9FF]" />}
                 </label>
@@ -1238,7 +1310,7 @@ export function RpmForm({
             className="gap-2"
           >
             <ArrowLeft className="size-4" />
-            {currentQuestionIndex === 0 ? "Back to Contact" : "Previous"}
+            {currentQuestionIndex === 0 ? copy.backToContact : copy.previous}
           </Button>
 
           <Button
@@ -1248,16 +1320,16 @@ export function RpmForm({
             className="gap-2"
           >
             {currentQuestionIndex === TOP_20_QUESTIONS.length - 1 ? (
-              <>Review Answers <ArrowRight className="size-4" /></>
+              <>{copy.reviewAnswers} <ArrowRight className="size-4" /></>
             ) : (
-              <>Next Question <ArrowRight className="size-4" /></>
+              <>{copy.nextQuestion} <ArrowRight className="size-4" /></>
             )}
           </Button>
         </div>
 
         {/* Quick Question Selector Grid */}
         <div className="pt-4 border-t border-[#1C2734]">
-          <span className="text-[11px] font-mono text-[#667383] block mb-2">Quick Navigate:</span>
+          <span className="text-[11px] font-mono text-[#667383] block mb-2">{copy.quickNavigate}</span>
           <div className="flex flex-wrap gap-1.5">
             {TOP_20_QUESTIONS.map((q, idx) => {
               const isAnswered = q.type === "multi" 
@@ -1292,21 +1364,24 @@ export function RpmForm({
   // ==========================================
   // VIEW: STEP 2.5 — CLIENT REVIEW BEFORE SUBMIT
   // ==========================================
+  const reviewBandCopy = getBandCopy(evaluation.band);
+
   return (
     <div className="space-y-6">
+      {renderLangToggle()}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1C2734] pb-4">
         <div>
           <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#43D9FF]">
-            Step 3 of 3: Review Answers & Verify Suitability
+            {copy.step3Title}
           </span>
           <h3 className="text-xl font-bold text-[#F5F7FA] font-display mt-0.5">
-            Confirm Your Suitability Profile
+            {copy.confirmProfile}
           </h3>
         </div>
         <div className="flex items-center gap-2 rounded-xl bg-[#080D14] px-3.5 py-1.5 border border-[#1C2734]">
-          <span className="text-xs text-[#667383]">Computed Tier:</span>
+          <span className="text-xs text-[#667383]">{copy.computedTier}</span>
           <span className="text-xs font-bold font-mono" style={{ color: evaluation.band.color }}>
-            {evaluation.band.tier} ({evaluation.compositeScore}/100)
+            {reviewBandCopy.tierLabel} ({evaluation.compositeScore}/100)
           </span>
         </div>
       </div>
@@ -1318,7 +1393,7 @@ export function RpmForm({
         <div className="rounded-xl border border-[#F5B84B]/40 bg-[#F5B84B]/10 p-4 space-y-2">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase text-[#F5B84B]">
             <AlertTriangle className="size-4 shrink-0 text-[#F5B84B]" />
-            <span>Suitability Flags for Compliance Attention (Questions 8, 14, 15, 17)</span>
+            <span>{copy.criticalFlagsTitle}</span>
           </div>
           <ul className="space-y-1 text-xs text-[#F5F7FA]">
             {evaluation.criticalNotes.map((note, idx) => (
@@ -1334,7 +1409,7 @@ export function RpmForm({
       {/* Section-by-Section Review Cards */}
       {[1, 2, 3, 4].map((secId) => {
         const secQuestions = TOP_20_QUESTIONS.filter((q) => q.sectionId === secId);
-        const sectionTitle = secQuestions[0]?.sectionTitle || `Section ${secId}`;
+        const sectionTitle = secQuestions[0] ? getQText(secQuestions[0]).sectionTitle : `Section ${secId}`;
 
         return (
           <Card key={secId} className="p-5 bg-[#0D131C] border border-[#1C2734] rounded-2xl space-y-3">
@@ -1344,20 +1419,25 @@ export function RpmForm({
 
             <div className="divide-y divide-[#1C2734]/60">
               {secQuestions.map((q) => {
+                const qText = getQText(q);
                 const val = answers[q.code];
-                let answerDisplay = "Not answered";
+                let answerDisplay = copy.notAnswered;
                 if (q.type === "single") {
-                  answerDisplay = q.options.find((o) => o.value === val)?.label || String(val);
+                  const opt = q.options.find((o) => o.value === val);
+                  answerDisplay = opt ? getOptLabel(q, opt) : String(val);
                 } else if (Array.isArray(val)) {
                   answerDisplay = val
-                    .map((v) => q.options.find((o) => o.value === v)?.label || v)
+                    .map((v) => {
+                      const opt = q.options.find((o) => o.value === v);
+                      return opt ? getOptLabel(q, opt) : v;
+                    })
                     .join(", ");
                 }
 
                 return (
                   <div key={q.id} className="py-2.5 flex items-start justify-between gap-4">
                     <div className="flex-1">
-                      <p className="text-xs text-[#9AA7B5]">{q.question}</p>
+                      <p className="text-xs text-[#9AA7B5]">{qText.question}</p>
                       <p className="text-xs font-semibold text-[#F5F7FA] mt-0.5">{answerDisplay}</p>
                     </div>
                     <button
@@ -1368,7 +1448,7 @@ export function RpmForm({
                       }}
                       className="inline-flex items-center gap-1 text-[11px] text-[#43D9FF] hover:underline cursor-pointer shrink-0 pt-0.5"
                     >
-                      <Edit3 className="size-3" /> Edit
+                      <Edit3 className="size-3" /> {copy.edit}
                     </button>
                   </div>
                 );
@@ -1389,7 +1469,7 @@ export function RpmForm({
           }}
           className="gap-2"
         >
-          <ArrowLeft className="size-4" /> Back to Questions
+          <ArrowLeft className="size-4" /> {copy.backToQuestions}
         </Button>
 
         <Button
@@ -1400,9 +1480,9 @@ export function RpmForm({
           className="gap-2 px-8"
         >
           {submitting ? (
-            <>Submitting to Compliance...</>
+            <>{copy.submitting}</>
           ) : (
-            <>Confirm & Submit Assessment <CheckCircle2 className="size-4" /></>
+            <>{copy.submitAssessment} <CheckCircle2 className="size-4" /></>
           )}
         </Button>
       </div>
