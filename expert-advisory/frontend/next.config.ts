@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV !== "production";
 const BACKEND_URL = process.env.BACKEND_URL || (isDev ? "http://127.0.0.1:8000" : undefined);
 
+const isLocalBackend = Boolean(
+  BACKEND_URL && (BACKEND_URL.startsWith("http://127.0.0.1") || BACKEND_URL.startsWith("http://localhost"))
+);
+
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api.expertstocks.in https://*.expertstocks.in",
@@ -63,8 +67,12 @@ const nextConfig: NextConfig = {
       { source: "/about-us", destination: "/about", permanent: true },
       { source: "/testimonials-and-portfolio", destination: "/testimonials", permanent: true },
       { source: "/policy", destination: "/legal/refund-policy", permanent: true },
-      { source: "/office", destination: "https://api.expertstocks.in/office", permanent: false },
-      { source: "/office/:path*", destination: "https://api.expertstocks.in/office/:path*", permanent: false },
+      ...(isLocalBackend
+        ? []
+        : [
+            { source: "/office", destination: "https://api.expertstocks.in/office", permanent: false },
+            { source: "/office/:path*", destination: "https://api.expertstocks.in/office/:path*", permanent: false },
+          ]),
       ...retiredTemplatePages.map((slug) => ({ source: `/${slug}`, destination: "/", permanent: true })),
     ];
   },
