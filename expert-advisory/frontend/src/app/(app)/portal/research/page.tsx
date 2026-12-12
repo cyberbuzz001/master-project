@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, LineChart, Lock, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Download, LineChart, Lock, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { PageTitle } from "@/components/app/AppShell";
@@ -74,9 +74,43 @@ type ReportDetailResponse = ResearchReportItem & {
 export default function PortalResearchPage() {
   const feed = useApiGet<ResearchFeedResponse>("/client/research");
   const [selectedReportUuid, setSelectedReportUuid] = useState<string | null>(null);
+  const [downloadingUuid, setDownloadingUuid] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const detail = useApiGet<ReportDetailResponse>(
     selectedReportUuid ? `/client/research/${selectedReportUuid}` : null
   );
+
+  const downloadPdf = async (uuid: string, reportCode?: string) => {
+    setDownloadError(null);
+    setDownloadingUuid(uuid);
+    try {
+      const res = await fetch(`/api/v1/client/research/${uuid}/pdf`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(errBody?.message ?? "Unable to download this research PDF right now.");
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("content-disposition") ?? "";
+      const nameMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = nameMatch?.[1] || `${reportCode || "research-report"}.pdf`;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: unknown) {
+      setDownloadError(err instanceof Error ? err.message : "Failed to download PDF.");
+    } finally {
+      setDownloadingUuid(null);
+    }
+  };
 
   if (feed.loading && !feed.data) return <Spinner />;
   if (feed.error) return <ApiErrorView error={feed.error} />;
@@ -90,6 +124,12 @@ export default function PortalResearchPage() {
         title="Research Desk"
         description="Verified research reports, fundamental analysis, and rule-based recommendations suited to your risk profile."
       />
+
+      {downloadError && (
+        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+          {downloadError}
+        </p>
+      )}
 
       {!active_subscription ? (
         <Card className="p-8 text-center sm:p-12 bg-[#090E1A] border-[#1E293B]">
@@ -214,13 +254,24 @@ export default function PortalResearchPage() {
                     <CheckCircle2 className="size-3.5 text-emerald-400" aria-hidden="true" />
                     <span className="text-slate-300">SEBI Mandated Disclosures Bound</span>
                   </div>
-                  <Button
-                    variant="secondary"
-                    className="text-xs"
-                    onClick={() => setSelectedReportUuid(report.uuid)}
-                  >
-                    View Full Report & Disclosures →
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      className="text-xs"
+                      disabled={downloadingUuid === report.uuid}
+                      onClick={() => downloadPdf(report.uuid, report.report_code)}
+                    >
+                      <Download className="mr-1.5 size-3.5" aria-hidden="true" />
+                      {downloadingUuid === report.uuid ? "Downloading..." : "Download PDF"}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="text-xs"
+                      onClick={() => setSelectedReportUuid(report.uuid)}
+                    >
+                      View Full Report & Disclosures →
+                    </Button>
+                  </div>
                 </div>
               </Card>
             ))}
@@ -241,12 +292,23 @@ export default function PortalResearchPage() {
             <div className="p-6"><ApiErrorView error={detail.error} /></div>
           ) : detail.data ? (
             <div className="max-h-[75vh] space-y-6 overflow-y-auto p-6 text-sm text-slate-200">
-              <div className="flex flex-wrap items-center gap-2 border-b border-[#1E293B] pb-3">
-                <span className="font-mono text-xs font-bold text-cyan-400">{detail.data.report_code}</span>
-                <Badge tone="neutral">{humanize(detail.data.report_type)}</Badge>
-                <span className="text-xs text-slate-500">·</span>
-                <span className="text-xs text-slate-400">Published: {formatDate(detail.data.published_at)}</span>
-                {detail.data.author && <span className="text-xs text-cyan-300">by {detail.data.author}</span>}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] pb-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-bold text-cyan-400">{detail.data.report_code}</span>
+                  <Badge tone="neutral">{humanize(detail.data.report_type)}</Badge>
+                  <span className="text-xs text-slate-500">·</span>
+                  <span className="text-xs text-slate-400">Published: {formatDate(detail.data.published_at)}</span>
+                  {detail.data.author && <span className="text-xs text-cyan-300">by {detail.data.author}</span>}
+                </div>
+                <Button
+                  variant="secondary"
+                  className="text-xs"
+                  disabled={downloadingUuid === detail.data.uuid}
+                  onClick={() => detail.data && downloadPdf(detail.data.uuid, detail.data.report_code)}
+                >
+                  <Download className="mr-1.5 size-3.5" aria-hidden="true" />
+                  {downloadingUuid === detail.data.uuid ? "Downloading..." : "Download Official PDF"}
+                </Button>
               </div>
 
               <div>
