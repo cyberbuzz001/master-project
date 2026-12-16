@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1\Client;
 
 use App\Domain\Research\ResearchAccessService;
+use App\Domain\Research\ResearchPdfService;
+use App\Domain\Research\TradeGrowWingClient;
 use App\Domain\Shared\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
@@ -146,6 +148,90 @@ final class ResearchController extends Controller
                     'outcome' => $r->performance->outcome,
                 ] : null,
             ])->all(),
+        ]);
+    }
+
+    public function pdf(Request $request, string $uuid, ResearchPdfService $pdf)
+    {
+        $client = $this->client($request);
+
+        $report = ResearchReport::query()
+            ->where('uuid', $uuid)
+            ->with([
+                'currentVersion.author.user:id,name',
+                'currentVersion.approver:id,name',
+                'currentVersion.complianceReviewer:id,name',
+                'currentVersion.recommendations.performance',
+                'currentVersion.disclosureBinding',
+                'currentVersion.snapshot',
+            ])
+            ->firstOrFail();
+
+        $version = $report->currentVersion;
+        if ($version === null || $version->status !== ResearchVersion::STATUS_PUBLISHED) {
+            throw ApiException::notFound('Research report not found or not published.');
+        }
+
+        $delivered = ResearchDistribution::query()
+            ->where('client_id', $client->id)
+            ->where('research_version_id', $version->id)
+            ->where('delivery_status', ResearchDistribution::STATUS_DELIVERED)
+            ->exists();
+
+        if (! $delivered || app(ResearchAccessService::class)->denialReason($client, $version) !== null) {
+            throw ApiException::forbidden('This research report is not available for your current risk suitability profile or subscription tier.');
+        }
+
+        $bytes = $pdf->render($report, $version);
+
+        return response()->streamDownload(
+            fn () => print ($bytes),
+            $pdf->filename($report, $version),
+            ['Content-Type' => 'application/pdf']
+        );
+    }
+
+    /**
+     * AI Trading & Research Wing live feed & date-based signal history for subscribed clients.
+     */
+    public function wing(Request $request, TradeGrowWingClient $wing): JsonResponse
+    {
+        $client = $this->client($request);
+        $hasActiveSub = app(ResearchAccessService::class)->hasActiveSubscription($client);
+
+        if (! $hasActiveSub) {
+            return ApiResponse::success([
+                'active_subscription' => false,
+                'signals' => [],
+                'dailyAccuracy' => [],
+                'rollingMetrics' => null,
+                'stats' => null,
+                'wingStatus' => null,
+            ]);
+        }
+
+        $date = $request->query('date');
+        $dateStr = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1 ? $date : null;
+
+        try {
+            $signalsPayload = $wing->signals(50, $dateStr);
+        } catch (\Throwable $e) {
+            $signalsPayload = ['signals' => [], 'dailyAccuracy' => [], 'stats' => null];
+        }
+
+        try {
+            $statusPayload = $wing->wingStatus();
+        } catch (\Throwable $e) {
+            $statusPayload = null;
+        }
+
+        return ApiResponse::success([
+            'active_subscription' => true,
+            'signals' => $signalsPayload['signals'] ?? [],
+            'dailyAccuracy' => $signalsPayload['dailyAccuracy'] ?? [],
+            'rollingMetrics' => $signalsPayload['rollingMetrics'] ?? null,
+            'stats' => $signalsPayload['stats'] ?? null,
+            'wingStatus' => $statusPayload,
         ]);
     }
 

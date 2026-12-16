@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Client\BillingController;
 use App\Http\Controllers\Api\V1\Client\OnboardingController;
 use App\Http\Controllers\Api\V1\Client\ResearchController;
 use App\Http\Controllers\Api\V1\Internal\InternalResearchController;
+use App\Http\Controllers\Api\V1\Internal\InternalWhatsAppController;
 use App\Http\Controllers\Api\V1\Me\AccountController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\SupportController;
@@ -31,6 +32,8 @@ Route::prefix('v1')->group(function (): void {
 
     // ---- Internal Bridge: TradeGrowX Quantitative Research Ingress ------------------------
     Route::post('internal/research/ingest', [InternalResearchController::class, 'ingest'])->middleware('throttle:60,1');
+    Route::post('internal/research/report-draft', [InternalResearchController::class, 'stageDraftReport'])->middleware('throttle:60,1');
+    Route::post('internal/whatsapp/evolution-sync', [InternalWhatsAppController::class, 'evolutionSync'])->middleware('throttle:120,1');
 
     // ---- Public website ------------------------------------------------------------------
     Route::prefix('public')->group(function (): void {
@@ -50,9 +53,11 @@ Route::prefix('v1')->group(function (): void {
         ->where('provider', '[a-z]+')
         ->middleware('throttle:webhooks');
 
-    // ---- WhatsApp Meta Cloud Webhooks -------------------------------------------------------
+    // ---- WhatsApp Meta Cloud & Evolution Webhooks ------------------------------------------
     Route::get('webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify']);
     Route::post('webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])
+        ->middleware('throttle:webhooks');
+    Route::post('webhooks/whatsapp/evolution', [InternalWhatsAppController::class, 'evolutionDirectWebhook'])
         ->middleware('throttle:webhooks');
 
     // ---- Authentication -------------------------------------------------------------------
@@ -206,7 +211,9 @@ Route::prefix('v1')->group(function (): void {
                 Route::get('payments/{uuid}/receipt', [BillingController::class, 'receiptPdf'])->where('uuid', '[0-9a-f\-]{36}');
 
                 Route::get('research', [ResearchController::class, 'index']);
+                Route::get('research-wing', [ResearchController::class, 'wing']);
                 Route::get('research/{uuid}', [ResearchController::class, 'show'])->where('uuid', '[0-9a-f\-]{36}');
+                Route::get('research/{uuid}/pdf', [ResearchController::class, 'pdf'])->where('uuid', '[0-9a-f\-]{36}');
 
                 // Client support tickets
                 Route::get('support/tickets', [SupportController::class, 'indexTickets']);

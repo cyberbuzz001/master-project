@@ -50,6 +50,59 @@ type ResearchFeedResponse = {
   message?: string;
 };
 
+type WingSignal = {
+  id: number | string;
+  reportCode?: string;
+  symbol: string;
+  direction: string;
+  entryTrigger: number;
+  stopLoss: number;
+  target1: number;
+  target2?: number;
+  outcomeStatus?: string;
+  pnlPercent?: number | null;
+  publishedAt?: string;
+  summary?: string;
+};
+
+type DailyAccuracyRow = {
+  date: string;
+  total: number;
+  targetsHit: number;
+  slHit: number;
+  active: number;
+  expired: number;
+  winRate: number | null;
+  avgPnlPct: number | null;
+};
+
+type WindowPerf = {
+  windowDays: number;
+  decided: number;
+  winRate: number | null;
+  cumulativeProfitFactor: number | null;
+  maxConsecutiveLosses: number;
+  netRrExpectancy: number | null;
+};
+
+type WingResponse = {
+  active_subscription: boolean;
+  signals: WingSignal[];
+  dailyAccuracy: DailyAccuracyRow[];
+  rollingMetrics?: { d7?: WindowPerf; d30?: WindowPerf } | null;
+  stats: {
+    total: number;
+    active: number;
+    targetsHit: number;
+    slHit: number;
+    winRate: number | null;
+    avgPnlPct: number | null;
+  } | null;
+  wingStatus?: {
+    janusRegime?: { regime?: string; confidence?: number } | null;
+  } | null;
+};
+
 type ReportDetailResponse = ResearchReportItem & {
   body: string | null;
   sections: Record<string, unknown> | null;
@@ -73,6 +126,15 @@ type ReportDetailResponse = ResearchReportItem & {
 
 export default function PortalResearchPage() {
   const feed = useApiGet<ResearchFeedResponse>("/client/research");
+  const [activeView, setActiveView] = useState<"reports" | "wing">("reports");
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const wingFeed = useApiGet<WingResponse>(
+    activeView === "wing"
+      ? selectedDate
+        ? `/client/research-wing?date=${encodeURIComponent(selectedDate)}`
+        : "/client/research-wing"
+      : null
+  );
   const [selectedReportUuid, setSelectedReportUuid] = useState<string | null>(null);
   const [downloadingUuid, setDownloadingUuid] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -146,7 +208,187 @@ export default function PortalResearchPage() {
             </Link>
           </div>
         </Card>
-      ) : reports.length === 0 ? (
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#1E293B] pb-3">
+            <button
+              type="button"
+              onClick={() => setActiveView("reports")}
+              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                activeView === "reports"
+                  ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
+                  : "border border-[#1E293B] text-slate-400 hover:text-white"
+              }`}
+            >
+              Published Reports ({reports.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView("wing")}
+              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                activeView === "wing"
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  : "border border-[#1E293B] text-slate-400 hover:text-white"
+              }`}
+            >
+              AI Research Wing &amp; Signal Accuracy
+            </button>
+          </div>
+
+          {activeView === "wing" ? (
+            <div className="space-y-5">
+              {wingFeed.loading && !wingFeed.data ? (
+                <Spinner />
+              ) : wingFeed.error ? (
+                <ApiErrorView error={wingFeed.error} />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E293B] bg-[#090E1A] p-4">
+                    <div>
+                      <h2 className="text-sm font-bold text-white">AI Research Wing &amp; Previous Days&apos; Accuracy</h2>
+                      <p className="text-xs text-slate-400">
+                        {wingFeed.data?.wingStatus?.janusRegime?.regime
+                          ? `Market Regime: ${wingFeed.data.wingStatus.janusRegime.regime}`
+                          : "Live algorithmic signal history & outcome tracking (IST)"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        value={selectedDate}
+                        onChange={(e) => setSelectedDate(e.target.value)}
+                        className="rounded-lg border border-[#1E293B] bg-[#111923] px-2.5 py-1.5 text-xs text-white"
+                      />
+                      {selectedDate && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDate("")}
+                          className="rounded-lg border border-[#1E293B] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white"
+                        >
+                          All Dates
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {wingFeed.data?.rollingMetrics && (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {[
+                        { label: "Rolling 7-Day Performance", m: wingFeed.data.rollingMetrics.d7 },
+                        { label: "Rolling 30-Day Performance", m: wingFeed.data.rollingMetrics.d30 },
+                      ].map(
+                        ({ label, m }) =>
+                          m && (
+                            <Card key={label} className="p-3.5 bg-[#090E1A] border-[#1E293B]">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-xs font-semibold text-white">{label}</span>
+                                <span className="text-[11px] text-slate-400">{m.decided} decided</span>
+                              </div>
+                              <div className="grid grid-cols-4 gap-2 font-mono text-xs">
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">Win Rate</span>
+                                  <span className="text-sm font-bold text-emerald-400">
+                                    {m.winRate != null ? `${m.winRate}%` : "—"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">Profit Factor</span>
+                                  <span className="text-sm font-bold text-cyan-400">
+                                    {m.cumulativeProfitFactor != null ? `${m.cumulativeProfitFactor}x` : "—"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">Expectancy</span>
+                                  <span className={`text-sm font-bold ${m.netRrExpectancy != null && m.netRrExpectancy >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                                    {m.netRrExpectancy != null ? `${m.netRrExpectancy >= 0 ? "+" : ""}${m.netRrExpectancy}R` : "—"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block">Max Loss Streak</span>
+                                  <span className="text-sm font-bold text-amber-300">{m.maxConsecutiveLosses}</span>
+                                </div>
+                              </div>
+                            </Card>
+                          )
+                      )}
+                    </div>
+                  )}
+
+                  {(wingFeed.data?.dailyAccuracy?.length ?? 0) > 0 && (
+                    <div className="flex gap-2.5 overflow-x-auto pb-1">
+                      {wingFeed.data!.dailyAccuracy.map((day) => {
+                        const isSelected = selectedDate === day.date;
+                        return (
+                          <button
+                            key={day.date}
+                            type="button"
+                            onClick={() => setSelectedDate(isSelected ? "" : day.date)}
+                            className={`shrink-0 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                              isSelected
+                                ? "border-emerald-500/60 bg-emerald-500/15"
+                                : "border-[#1E293B] bg-[#090E1A] hover:border-slate-600"
+                            }`}
+                          >
+                            <div className="text-xs font-mono font-bold text-white">{day.date}</div>
+                            <div className="text-[11px] text-slate-400">
+                              {day.total} calls · {day.targetsHit}W / {day.slHit}L
+                            </div>
+                            <div
+                              className={`text-xs font-bold ${
+                                day.winRate != null && day.winRate >= 50 ? "text-emerald-400" : "text-amber-300"
+                              }`}
+                            >
+                              {day.winRate != null ? `${day.winRate}% Accuracy` : "Pending"}
+                              {day.avgPnlPct != null
+                                ? ` (${day.avgPnlPct >= 0 ? "+" : ""}${day.avgPnlPct}%)`
+                                : ""}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {(wingFeed.data?.signals?.length ?? 0) === 0 ? (
+                    <Card className="p-8 text-center bg-[#090E1A] border-[#1E293B]">
+                      <p className="text-sm text-slate-400">No signals recorded for the selected date.</p>
+                    </Card>
+                  ) : (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {wingFeed.data!.signals.map((sig) => (
+                        <Card key={sig.id} className="p-4 bg-[#090E1A] border-[#1E293B] space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <span className="text-sm font-bold text-white">{sig.symbol}</span>
+                              <span className="ml-2 text-xs font-semibold text-cyan-400">{sig.direction}</span>
+                            </div>
+                            <Badge tone={sig.outcomeStatus?.includes("TARGET") ? "positive" : sig.outcomeStatus === "SL_HIT" ? "danger" : "neutral"}>
+                              {sig.outcomeStatus || "ACTIVE"}
+                            </Badge>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 text-xs font-mono text-slate-300">
+                            <div>Entry: {sig.entryTrigger}</div>
+                            <div>SL: {sig.stopLoss}</div>
+                            <div>T1: {sig.target1}</div>
+                          </div>
+                          {sig.summary && <p className="text-xs text-slate-400 line-clamp-2">{sig.summary}</p>}
+                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <span>{sig.publishedAt ? formatDate(sig.publishedAt) : ""}</span>
+                            {sig.pnlPercent != null && (
+                              <span className={sig.pnlPercent >= 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
+                                {sig.pnlPercent >= 0 ? "+" : ""}
+                                {sig.pnlPercent}%
+                              </span>
+                            )}
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          ) : reports.length === 0 ? (
         <Card className="p-8 text-center sm:p-12 bg-[#090E1A] border-[#1E293B]">
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#111923] text-cyan-400">
             <LineChart className="size-6" aria-hidden="true" />
@@ -276,6 +518,8 @@ export default function PortalResearchPage() {
               </Card>
             ))}
           </div>
+        </div>
+        )}
         </div>
       )}
 
