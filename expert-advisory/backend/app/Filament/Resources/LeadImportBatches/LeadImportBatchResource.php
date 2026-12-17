@@ -16,6 +16,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
@@ -93,10 +94,10 @@ class LeadImportBatchResource extends Resource
                     }),
                 TextColumn::make('total_rows')->label('Total Rows')->numeric()->sortable(),
                 TextColumn::make('accepted_count')->label('Accepted')->numeric()->color('success')->sortable(),
-                TextColumn::make('duplicate_count')->label('Duplicates')->numeric()->color('warning')->sortable(),
-                TextColumn::make('invalid_count')->label('Invalid')->numeric()->color('danger')->sortable(),
-                TextColumn::make('vendor.name')->label('Vendor')->placeholder('Direct / Organic')->toggleable(),
-                TextColumn::make('campaign.name')->label('Campaign')->placeholder('None')->toggleable(),
+                TextColumn::make('duplicate_count')->label('Duplicates')->numeric()->color('warning')->sortable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('invalid_count')->label('Invalid')->numeric()->color('danger')->sortable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('vendor.name')->label('Vendor')->placeholder('Direct / Organic')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('campaign.name')->label('Campaign')->placeholder('None')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('uploadedBy.name')->label('Uploaded By')->placeholder('System / API')->toggleable(),
                 TextColumn::make('created_at')->label('Import Date')->dateTime('d M Y, h:i A', $tz)->sortable(),
             ])
@@ -166,6 +167,7 @@ class LeadImportBatchResource extends Resource
                     $preview = $importer->createPreview($rows, auth()->user());
                     $summary = $preview->payload['summary'];
                     $details = ['Total: '.$summary['total_rows'], 'Eligible: '.$summary['eligible_import_count'],
+                        'Paid Clients Excluded: '.($summary['paid_client_count'] ?? 0),
                         'Duplicates: '.($summary['duplicate_in_file_count'] + $summary['duplicate_in_crm_count']),
                         'Invalid: '.$summary['invalid_count'], 'Suppressed: '.$summary['suppressed_count']];
                     foreach (array_slice($preview->payload['rows'], 0, 25) as $row) {
@@ -178,7 +180,29 @@ class LeadImportBatchResource extends Resource
                 }),
                 Step::make('Review & confirm')->schema([
                     Textarea::make('preview_display')->formatStateUsing(fn (Get $get) => $get('preview_summary'))->label('Validation preview')->rows(10)->disabled()->dehydrated(false),
-                    Select::make('vendor_id')->label('Vendor')->options(fn () => Vendor::query()->where('status', 'active')->pluck('name', 'id'))->searchable(),
+                    Select::make('vendor_id')
+                        ->label('Vendor (Select or Create New)')
+                        ->options(fn () => Vendor::query()->where('status', 'active')->pluck('name', 'id'))
+                        ->searchable()
+                        ->createOptionForm([
+                            TextInput::make('name')->label('Vendor Name')->required()->maxLength(255),
+                            TextInput::make('contact_name')->label('Contact Person')->maxLength(255),
+                            TextInput::make('contact_phone')->label('Contact Phone')->maxLength(32),
+                            TextInput::make('consent_basis')->label('Default Consent Basis')->maxLength(500),
+                        ])
+                        ->createOptionUsing(function (array $data): int {
+                            $vendor = Vendor::create([
+                                'code' => 'VND-'.strtoupper(\Illuminate\Support\Str::random(6)),
+                                'name' => trim((string) $data['name']),
+                                'contact_name' => $data['contact_name'] ?? null,
+                                'contact_phone' => $data['contact_phone'] ?? null,
+                                'consent_basis' => $data['consent_basis'] ?? null,
+                                'status' => 'active',
+                                'is_demo' => false,
+                            ]);
+
+                            return $vendor->id;
+                        }),
                     Select::make('campaign_id')->label('Campaign')->options(fn () => Campaign::pluck('name', 'id'))->searchable(),
                     Select::make('assign_to_employee_id')->label('Assign to')->visible(fn (): bool => auth()->user()->can('leads.assign'))
                         ->options(fn () => app(LeadAssignmentService::class)->assignableEmployees(auth()->user())->mapWithKeys(fn (Employee $employee) => [$employee->id => $employee->displayName()]))->searchable(),

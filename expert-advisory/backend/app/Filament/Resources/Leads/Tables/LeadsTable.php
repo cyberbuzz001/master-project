@@ -12,11 +12,13 @@ use App\Models\Employee;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\Vendor;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ExportBulkAction;
 use Filament\Actions\ImportAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -33,6 +35,8 @@ class LeadsTable
 
         return $table
             ->defaultSort('created_at', 'desc')
+            ->persistFiltersInSession()
+            ->persistSearchInSession()
             ->striped()
             ->columns([
                 TextColumn::make('full_name')
@@ -64,6 +68,7 @@ class LeadsTable
                 TextColumn::make('ai_score')
                     ->label('AI Score')
                     ->badge()
+                    ->alignEnd()
                     ->color(fn (?int $score) => match (true) {
                         $score >= 75 => 'danger',
                         $score >= 50 => 'warning',
@@ -81,13 +86,13 @@ class LeadsTable
                     ->trueColor('warning')
                     ->falseColor('success')
                     ->tooltip(fn (Lead $record) => $record->is_ai_paused ? 'Human Takeover Active (AI Paused)' : 'AI Automated Nurturing Active')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('preferred_segments')
                     ->label('Markets')
                     ->badge()
                     ->color('gray')
                     ->formatStateUsing(fn (string $state) => LeadForm::SEGMENTS[$state] ?? $state)
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('assignedEmployee.user.name')->label('Owner')->placeholder('Unassigned')->toggleable(),
                 TextColumn::make('next_followup_at')
                     ->label('Next follow-up')
@@ -95,8 +100,8 @@ class LeadsTable
                     ->sortable()
                     ->color(fn (Lead $record) => $record->next_followup_at?->isPast() ? 'danger' : null)
                     ->placeholder('—'),
-                TextColumn::make('last_contacted_at')->label('Last contact')->since($tz)->sortable()->placeholder('Never')->toggleable(),
-                TextColumn::make('source.name')->label('Source')->toggleable(),
+                TextColumn::make('last_contacted_at')->label('Last contact')->since($tz)->sortable()->placeholder('Never')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('source.name')->label('Source')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('campaign.name')->label('Campaign')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('city')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('duplicate_of_lead_id')
@@ -130,8 +135,21 @@ class LeadsTable
                 Filter::make('duplicates')->label('Possible duplicates')->query(fn (Builder $query) => $query->whereNotNull('duplicate_of_lead_id')),
             ])
             ->recordActions([
+                ViewAction::make()->iconButton()->tooltip('Open Lead 360°'),
+                Action::make('liveChat')
+                    ->icon(Heroicon::OutlinedChatBubbleLeftRight)
+                    ->iconButton()
+                    ->color('success')
+                    ->tooltip('Open in WhatsApp Shared Inbox')
+                    ->visible(fn () => auth()->user()?->can('messages.send_approved') ?? false)
+                    ->action(function (Lead $record) {
+                        $conv = app(\App\Domain\Communications\WhatsAppInboxService::class)->openOrCreateForLead(auth()->user(), $record);
+
+                        return redirect(\App\Filament\Pages\WhatsAppSharedInbox::getUrl(['c' => $conv->id]));
+                    }),
                 ActionGroup::make([
                     ViewAction::make(),
+                    LeadActions::recordConsent(),
                     LeadActions::whatsapp(),
                     LeadActions::toggleAiPause(),
                     LeadActions::recalculateScore(),

@@ -17,6 +17,7 @@ class ViewLead extends ViewRecord
         return [
             LeadActions::dial(),
             LeadActions::whatsapp(),
+            LeadActions::recordConsent(),
             LeadActions::logCall(),
             LeadActions::startFreeTrial(),
             LeadActions::createProposal(),

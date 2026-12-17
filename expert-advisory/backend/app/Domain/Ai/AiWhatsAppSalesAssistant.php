@@ -19,6 +19,7 @@ use App\Models\SupportTicket;
 use App\Models\SuppressionRecord;
 use App\Models\Task;
 use App\Models\User;
+use App\Models\WhatsAppAccount;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Filament\Notifications\Notification;
@@ -36,7 +37,7 @@ class AiWhatsAppSalesAssistant
      *
      * @return array<string, mixed>
      */
-    public function handleIncomingMessage(Lead $lead, string $incomingText, ?string $providerMessageId = null, ?CarbonInterface $receivedAt = null): array
+    public function handleIncomingMessage(Lead $lead, string $incomingText, ?string $providerMessageId = null, ?CarbonInterface $receivedAt = null, string $transport = 'meta', ?WhatsAppAccount $account = null): array
     {
         $cleanText = trim($incomingText);
         if (empty($cleanText)) {
@@ -50,26 +51,36 @@ class AiWhatsAppSalesAssistant
                 : ($receivedAt ?? now()),
         ]);
 
-        // 2. Fetch or initialize active AI Conversation session
+        // 2. Fetch or initialize active AI Conversation session (scoped by WhatsApp number account when multiple exist)
+        $matchAttrs = [
+            'lead_id' => $lead->id,
+            'channel' => 'whatsapp',
+            'closed_at' => null,
+        ];
+        if ($account !== null) {
+            $matchAttrs['whatsapp_account_id'] = $account->id;
+        }
+
         $conversation = AiConversation::firstOrCreate(
-            [
-                'lead_id' => $lead->id,
-                'channel' => 'whatsapp',
-                'closed_at' => null,
-            ],
+            $matchAttrs,
             [
                 'current_state' => $lead->ai_conversation_state ?: 'INTRO_PENDING',
-                'assigned_employee_id' => $lead->assigned_employee_id,
+                'assigned_employee_id' => $lead->assigned_employee_id ?: $account?->owner_employee_id,
                 'is_paused_for_human' => (bool) $lead->is_ai_paused,
+                'inbox_status' => 'open',
+                'transport' => $transport,
+                'whatsapp_account_id' => $account?->id,
             ]
         );
 
         // Record incoming message
         $inboundMsg = AiConversationMessage::create([
             'conversation_id' => $conversation->id,
+            'whatsapp_account_id' => $account?->id ?? $conversation->whatsapp_account_id,
             'lead_id' => $lead->id,
             'direction' => 'inbound',
             'sender_type' => 'lead',
+            'transport' => $transport,
             'message_text' => $cleanText,
             'provider_message_id' => $providerMessageId,
             'delivery_status' => 'read',
@@ -78,11 +89,44 @@ class AiWhatsAppSalesAssistant
         ]);
 
         $conversation->increment('total_messages');
-        $conversation->update(['last_activity_at' => now()]);
+        $conversation->increment('unread_count');
+        $conversation->update([
+            'last_activity_at' => now(),
+            'last_inbound_at' => now(),
+            'last_message_preview' => Str::limit($cleanText, 180),
+            'inbox_status' => 'open',
+            'transport' => $transport,
+            'whatsapp_account_id' => $account?->id ?? $conversation->whatsapp_account_id,
+        ]);
 
         // 3. OPT-OUT & STOP DETECTION (Immediate Regulatory Compliance)
         if ($this->isOptOutIntent($cleanText)) {
             return $this->handleOptOut($lead, $conversation, $cleanText);
+        }
+
+        // 3b. INBOUND KEYWORD AUTO-CONSENT (START / YES / INTERESTED / OPTIN)
+        if (
+            $lead->status !== 'DND'
+            && $lead->communication_state !== 'CONSENT_VERIFIED'
+            && preg_match('/^(yes|start|interested|optin|opt-in|subscribe|haan|ha)$/i', trim($cleanText)) === 1
+        ) {
+            app(\App\Domain\Compliance\ConsentRecorder::class)->record(
+                'lead',
+                $lead->id,
+                'whatsapp',
+                true,
+                'whatsapp_inbound',
+                'Inbound WhatsApp opt-in keyword: '.$cleanText
+            );
+            $lead->update(['communication_state' => 'CONSENT_VERIFIED']);
+            LeadActivity::create([
+                'lead_id' => $lead->id,
+                'type' => 'note',
+                'actor_user_id' => null,
+                'summary' => 'Explicit WhatsApp consent auto-verified via inbound keyword.',
+                'details' => ['keyword' => $cleanText, 'from' => $lead->mobile],
+                'occurred_at' => now(),
+            ]);
         }
 
         // 4. ALLOW USER TO RESUME BOT AFTER HUMAN HANDOFF (explicit command, menu tap, or 10-min human inactivity on greeting)

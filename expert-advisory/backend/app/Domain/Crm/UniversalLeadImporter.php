@@ -242,6 +242,7 @@ Output ONLY the raw JSON array without markdown formatting.';
         $invalidCount = 0;
         $uncertainOcrCount = 0;
         $suppressedCount = 0;
+        $paidClientCount = 0;
 
         $seenInFile = [];
         $allValidPhones = [];
@@ -271,6 +272,11 @@ Output ONLY the raw JSON array without markdown formatting.';
                 ->pluck('reason', 'phone_e164')
                 ->toArray();
         }
+
+        // Bulk query paid clients (Client payments/subscriptions/conversions + PAID/CONVERTED leads)
+        $paidClientPhones = ! empty($allValidPhones)
+            ? app(LeadListFilterService::class)->paidClientIndex($allValidPhones)
+            : [];
 
         $analyzedRows = [];
 
@@ -308,6 +314,18 @@ Output ONLY the raw JSON array without markdown formatting.';
                 $row['validation_status'] = 'suppressed';
                 $row['action_recommended'] = 'skip_suppressed';
                 $row['error_reason'] = 'Contact has previously opted out or is on DND: '.$suppressedPhones[$mobileE164];
+                $analyzedRows[] = $row;
+
+                continue;
+            }
+
+            // Check Paid Client Filter Rule
+            if (isset($paidClientPhones[$mobileE164])) {
+                $paidClientCount++;
+                $paidHit = $paidClientPhones[$mobileE164];
+                $row['validation_status'] = 'paid_client';
+                $row['action_recommended'] = 'exclude_paid_client';
+                $row['error_reason'] = 'Paid Client excluded by filter rule ('.$paidHit['label'].' · '.$paidHit['status'].')';
                 $analyzedRows[] = $row;
 
                 continue;
@@ -365,6 +383,7 @@ Output ONLY the raw JSON array without markdown formatting.';
                 'duplicate_in_crm_count' => $duplicateInCrmCount,
                 'uncertain_ocr_count' => $uncertainOcrCount,
                 'suppressed_count' => $suppressedCount,
+                'paid_client_count' => $paidClientCount,
                 'eligible_import_count' => $validCount,
             ],
             'rows' => $analyzedRows,
@@ -815,7 +834,10 @@ Output ONLY the raw JSON array without markdown formatting.';
 
     private function splitLine(string $line): array
     {
-        // Try tab, pipe, comma, or dash
+        // Strip leading list numbering like "1. ", "12) ", etc.
+        $line = preg_replace('/^\s*\d+[\.\)\]]\s+/', '', trim($line)) ?? trim($line);
+
+        // Try tab, pipe, em-dash, comma, or spaced hyphen/en-dash
         if (str_contains($line, "\t")) {
             return array_map('trim', explode("\t", $line));
         }
@@ -827,6 +849,12 @@ Output ONLY the raw JSON array without markdown formatting.';
         }
         if (str_contains($line, ',')) {
             return str_getcsv($line);
+        }
+        if (preg_match('/\s+[-–]\s+/u', $line) === 1) {
+            $parts = preg_split('/\s+[-–]\s+/u', $line);
+            if (is_array($parts) && count($parts) >= 2) {
+                return array_map('trim', $parts);
+            }
         }
 
         return [trim($line)];
@@ -869,7 +897,11 @@ Output ONLY the raw JSON array without markdown formatting.';
 
     private function inferRowStructure(array $parts, int $rowNum): ?array
     {
+        $parts = array_values(array_filter($parts, fn ($p): bool => trim((string) $p) !== ''));
         $count = count($parts);
+        if ($count === 0) {
+            return null;
+        }
 
         // Format 1: Single column mobile number (Image 2)
         if ($count === 1) {

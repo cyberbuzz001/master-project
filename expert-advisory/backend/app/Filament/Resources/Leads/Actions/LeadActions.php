@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Leads\Actions;
 
+use App\Domain\Audit\AuditLogger;
 use App\Domain\Billing\Money;
 use App\Domain\Communications\WhatsAppService;
 use App\Domain\Compliance\ConsentRecorder;
@@ -24,6 +25,7 @@ use App\Models\MessageTemplate;
 use App\Models\SalesProposal;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -453,6 +455,49 @@ final class LeadActions
                     ->title("AI Score: {$result['score']}/100 ({$result['grade']})")
                     ->body(implode(' ', $result['explanation']))
                     ->info()
+                    ->send();
+            });
+    }
+
+    public static function recordConsent(): Action
+    {
+        return Action::make('recordConsent')
+            ->label('Record Consent')
+            ->icon(Heroicon::OutlinedShieldCheck)
+            ->color('success')
+            ->visible(fn (Lead $record) => $record->status !== 'DND' && $record->communication_state !== 'OPTED_OUT')
+            ->modalHeading(fn (Lead $record) => 'Record Consent — '.$record->full_name)
+            ->modalDescription('Document explicit opt-in consent before WhatsApp or call outreach.')
+            ->schema([
+                Checkbox::make('whatsapp')->label('Explicit WhatsApp opt-in')->default(true),
+                Checkbox::make('calls')->label('Explicit Call opt-in')->default(true),
+                Textarea::make('consent_basis')
+                    ->label('Consent Evidence / Note')
+                    ->default('Explicit verbal/WhatsApp consent confirmed with staff.')
+                    ->required()
+                    ->minLength(5)
+                    ->maxLength(500),
+            ])
+            ->action(function (Lead $record, array $data): void {
+                $recorder = app(ConsentRecorder::class);
+                $basis = trim((string) ($data['consent_basis'] ?? 'Explicit consent confirmed with staff.'));
+                if (! empty($data['whatsapp'])) {
+                    $recorder->record('lead', $record->id, 'whatsapp', true, 'crm_manual', $basis);
+                }
+                if (! empty($data['calls'])) {
+                    $recorder->record('lead', $record->id, 'calls', true, 'crm_manual', $basis);
+                }
+                $record->update(['communication_state' => 'CONSENT_VERIFIED']);
+                app(AuditLogger::class)->record(
+                    'lead.consent_recorded',
+                    $record,
+                    new: ['communication_state' => 'CONSENT_VERIFIED', 'whatsapp' => (bool) ($data['whatsapp'] ?? false), 'calls' => (bool) ($data['calls'] ?? false)],
+                    actor: auth()->user()
+                );
+                Notification::make()
+                    ->success()
+                    ->title('Consent Recorded')
+                    ->body("{$record->full_name} is now CONSENT_VERIFIED.")
                     ->send();
             });
     }
